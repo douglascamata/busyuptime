@@ -1,0 +1,87 @@
+# Development
+
+Run commands from the repository root. Paths in this guide are relative to that root.
+See [architecture](architecture.md), [UX](ux.md), and [providers](providers.md) before changing app behavior.
+
+## Build and install
+
+Use Node 24 or 25, Python 3, and Pillow. `.nvmrc` specifies Node 24.
+
+    python3 -m pip install Pillow
+    npm ci
+    npm run typecheck
+    npm test
+    npm run app:install
+    npm run app:run
+
+The installable file is `dist/app.douglas.uptime.tgz`. Installation uses USB address `10.0.4.20`.
+To stop the app:
+
+    npm run app:stop
+
+`npm test` builds the device package before running the host tests.
+`npm run build` builds it without running tests. Do not edit `dist/`; it is generated.
+Only `src/` is scanned for app code and resources.
+The entry point must remain `main.ts` or `main.js`.
+
+The manifest is `src/appmeta/manifest.json`. It defines app ID `app.douglas.uptime`,
+name, semver version, minimum HTTP API version, and the 128 KiB heap.
+Keep the API version no higher than the app needs.
+
+Use type-only imports from `@busy-app/busy-lib`. Do not add runtime dependencies.
+The device runtime has no Node.js or browser globals such as `fs`, `process`, or `window`.
+Put displayable resources under `src/images`, `src/animations`, and `src/sounds`
+using `.png`/`.image`, `.anim`, and `.snd` formats.
+Other formats are packaged under `resources/` and cannot be displayed by the bar.
+
+## Generated settings and names
+
+The build generates `src/appmeta/settings.json` using `script/build_settings.ts`. Every provider automatically gets an enabled toggle. The provider's fetch adapters determine which interval overrides appear. Additive settings keep the existing settings version so firmware fills new defaults without resetting the display choice.
+
+Provider name assets are generated during the build by `script/build_names.py`, using the official firmware 1.3.1 fonts in `assets/sources/`. Font tables and frames stay outside the JavaScript heap. Each `.anim` includes the required `default` section. `src/name_motion.json` records which labels need looping; it is generated, not edited by hand.
+
+Native settings use nested groups. Keep leaf labels short: Live and History under
+Global refresh; Enabled, Live, and optional History under each provider.
+See [settings behavior](ux.md#settings) for defaults, choices, and restart behavior.
+
+## Artwork
+
+Provider logos are the canonical PNG files in `src/images/<provider>.png`. The build packages them directly, and firmware draws them without creating bitmap strings in the JavaScript heap. Edit and save them through `npm run icons`; no provider generator overwrites them. The chosen artwork is C for GitHub, Futbol, and Jira, and A for OpenAI and Anthropic. `python3 script/build_icons.py` builds status glyphs only; it never changes logos. Uptime uses the heart-and-pulse logo with faded signal ends; its large heart includes the manually corrected right edge. Only an intentional `python3 script/build_uptime.py` run regenerates its 16×16 summary image and 11×11 rear launcher icon. Normal builds, tests, workshop startup, and the running app only read these PNGs. The hand-edited 8×8 front icon is stored directly in `src/appmeta/icon_front_8x8.png`; generators preserve it. Each stroke is one native pixel wide; the rear launcher icon is white.
+
+## Provider icon editor
+
+Run `npm run icons`, then open <http://127.0.0.1:8766>. The workshop discovers providers from `src/providers.ts` and shows the official reference beside each editable logo. Optional alternatives are read from `design-ui/output/suggestions/<provider>/`; reference URLs and labels live in `design-ui/providers/<provider>.json`. **Start blank** and **Save suggestion** let you create named alternatives without replacing the current logo. **Save as current** writes `src/images/<provider>.png`, the exact file used by the app. Build and install to update the bar.
+
+**Custom drawings** supports 16×16 icons and 72×16 front-screen sketches. Name a drawing and save it to `design-ui/output/custom/<name>.png`. The folder list loads saved PNGs, including files placed there outside the editor. Saved drawings and alternative logos are kept under `design-ui/output/`. Git ignores this folder, and the app never packages it.
+
+Run `python3 design-ui/build.py` to generate the standalone HTML at `design-ui/editor.html`. It supports painting and PNG/JSON export without a server. Direct file saving and the custom-folder list require the local server. See [the workshop guide](../design-ui/README.md) for controls and file layout.
+
+## One-launch incident replay
+
+After building and installing, stop Uptime and load today's real GitHub incident records:
+
+    npm run app:stop
+    python3 script/demo.py --load
+    npm run app:run
+
+The script saves full source records under `.agents/screenshots/demo-source-YYYY-MM-DD.json`. It writes only the fields used by the app to a small, one-use replay in device storage. It preserves saved history. Run it only while Uptime is stopped.
+
+The app opens history with **DEMO** in place of GitHub. Resolved incidents show their recorded duration; unresolved incidents show their age at capture. Replay ages stay fixed. The demo temporarily includes its replay provider even if disabled in Setup. It uses the same incident parser as live mode, does not poll or save history, and consumes its launch flag immediately. Restarting Uptime returns to live mode. Card browsing, the wheel, and navigation work normally during replay.
+
+## Daily-view design demo
+
+Run `python3 script/demo_daily.py --load` to install and launch option 3 as a separate **Uptime design demo** app. It copies the enabled providers and saved history from regular Uptime. The healthy state and blue refresh indicator are simulated. It makes no remote status requests and does not write production settings or history.
+
+- Providers advance every four seconds. The blue 3×3 indicator is visible for the first two seconds.
+- Turn the wheel to select a provider immediately.
+- Tap OK to pause or resume automatic switching.
+- Hold OK to replay the blue indicator on the current provider.
+- Back exits the demo. Open regular Uptime to return to live monitoring.
+
+The demo uses the production daily layout, without a panel underline. Explicit drawing layers keep the panel behind its contents. It keeps the same 18 display slots. The rear display labels the preview as DEMO and lists its controls. The isolated build is saved under `.agents/diagnostics/daily-demo/`; the normal application package stays unchanged.
+
+## Verification
+
+Run `npm run typecheck` and `npm test` before finishing a change.
+See [verification](verification.md) for focused regressions, device checks, screenshots,
+and profiling. Keep local artifacts under ignored `.agents/` task subfolders.

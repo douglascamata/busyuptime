@@ -1,0 +1,76 @@
+# Uptime
+
+A native BUSY Bar app that monitors **GitHub, OpenAI, Anthropic, Hay ahora futbol, and Jira**.
+It shows live status and daily incident history. It runs on the bar itself.
+Your Mac is needed only to build and install it.
+
+Requires firmware **1.3.1+**, HTTP API **27.12.0+**, and Wi-Fi for live data.
+USB is used for installation.
+
+## Install and run
+
+Use Node 24 or 25, Python 3, and Pillow. The Node version is set in `.nvmrc`.
+Connect the bar by USB, then run:
+
+```sh
+npm ci
+npm run typecheck
+npm test
+npm run app:install
+npm run app:run
+```
+
+The package is `dist/app.douglas.uptime.tgz`. Installation uses USB address `10.0.4.20`.
+To stop the app from your Mac, run `npm run app:stop`.
+
+## Controls
+
+| Control | Action |
+| --- | --- |
+| Top Start / Pause button | Switch between summary and history |
+| Wheel | Summary: move between providers with confirmed issues. History: select a provider, or change incident cards while browsing. |
+| Wheel click / OK | In history: enter or leave card browsing. In summary: refresh live status. |
+| Hold OK in history | Refresh only the selected provider’s live data and independent history. |
+| Back in history | Leave card browsing first; press again to return to summary. |
+| Back in summary | Quit |
+| Hold Back | Firmware force-quit |
+
+## What the screens show
+
+The summary shows **ALL UP** when every enabled provider has fresh, healthy data.
+Providers that need attention rotate every four seconds.
+The wheel selects providers with confirmed issues.
+`UPTIME 1/2` means the first of two affected providers. `! 3` is that provider's incident count.
+**CHECKING**, **OFFLINE**, and **STALE** mean status is pending, a check failed, or saved data is old.
+**OFF** means all providers are disabled.
+
+History shows up to 39 UTC days, oldest on the left.
+Green means no reported incident, amber means an incident, and red means a major incident.
+Unknown days have no visible column. The chart shows reported incident days, not measured uptime percentages.
+
+During an active incident, cards show affected services and elapsed time.
+Cards advance every four seconds. Click OK to browse them with the wheel.
+Hold OK to refresh that provider. A blue square marks a queued or running refresh.
+
+Futbol shows reported blocked-IP counts across operators. It does not test your own connection.
+Its history records checks made by Uptime, so it has no data from before those checks.
+
+## Settings
+
+Open **Setup** in Uptime's launcher:
+
+- **Provider display**: Logo (default) or Name. Long names bounce; fitting names stay still.
+- **Providers → provider → Enabled**: turn a provider on or off. Saved history stays on the bar.
+- **Global refresh → Live / History**: defaults are 5 minutes and 1 hour.
+- **Providers → provider → Live / History**: override an interval or choose Inherit.
+  OpenAI and Futbol have only a Live control.
+
+Reopen Uptime to apply changes. If all providers are disabled, Back returns to the launcher.
+
+## Technical documentation
+
+- [Architecture](docs/architecture.md): lifecycle, polling, storage, streaming, and resource limits.
+- [UX and display layout](docs/ux.md): navigation, status rules, settings, and pixel layout.
+- [Providers](docs/providers.md): adapters, feed behavior, and adding a provider.
+- [Development](docs/development.md): builds, generated assets, artwork, and demos.
+- [Verification](docs/verification.md): tests, device checks, screenshots, and recorded measurements.

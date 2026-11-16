@@ -1,0 +1,482 @@
+{
+  "format_version": 1,
+  "version": 1,
+  "fields": {
+    "provider_display": {
+      "type": "enum",
+      "label": "Provider display",
+      "description": "Front history panel. Reopen Uptime to apply.",
+      "default": "logo",
+      "options": [
+        {
+          "value": "logo",
+          "label": "Logo"
+        },
+        {
+          "value": "name",
+          "label": "Name"
+        }
+      ]
+    },
+    "refresh": {
+      "type": "group",
+      "label": "Global refresh",
+      "description": "Default intervals. Reopen Uptime to apply.",
+      "fields": {
+        "live": {
+          "type": "enum",
+          "label": "Live",
+          "default": "5",
+          "options": [
+            {
+              "value": "1",
+              "label": "1 min"
+            },
+            {
+              "value": "2",
+              "label": "2 min"
+            },
+            {
+              "value": "5",
+              "label": "5 min"
+            },
+            {
+              "value": "10",
+              "label": "10 min"
+            },
+            {
+              "value": "15",
+              "label": "15 min"
+            },
+            {
+              "value": "30",
+              "label": "30 min"
+            },
+            {
+              "value": "60",
+              "label": "1 h"
+            }
+          ]
+        },
+        "history": {
+          "type": "enum",
+          "label": "History",
+          "default": "60",
+          "options": [
+            {
+              "value": "15",
+              "label": "15 min"
+            },
+            {
+              "value": "30",
+              "label": "30 min"
+            },
+            {
+              "value": "60",
+              "label": "1 h"
+            },
+            {
+              "value": "180",
+              "label": "3 h"
+            },
+            {
+              "value": "360",
+              "label": "6 h"
+            },
+            {
+              "value": "720",
+              "label": "12 h"
+            },
+            {
+              "value": "1440",
+              "label": "24 h"
+            }
+          ]
+        }
+      }
+    },
+    "providers": {
+      "type": "group",
+      "label": "Providers",
+      "fields": {
+        "github": {
+          "type": "group",
+          "label": "GitHub",
+          "description": "Inherit uses the global interval.",
+          "fields": {
+            "enabled": {
+              "type": "boolean",
+              "label": "Enabled",
+              "default": true,
+              "description": "Reopen Uptime to apply."
+            },
+            "live": {
+              "type": "enum",
+              "label": "Live",
+              "default": "inherit",
+              "options": [
+                {
+                  "value": "inherit",
+                  "label": "Inherit"
+                },
+                {
+                  "value": "1",
+                  "label": "1 min"
+                },
+                {
+                  "value": "2",
+                  "label": "2 min"
+                },
+                {
+                  "value": "5",
+                  "label": "5 min"
+                },
+                {
+                  "value": "10",
+                  "label": "10 min"
+                },
+                {
+                  "value": "15",
+                  "label": "15 min"
+                },
+                {
+                  "value": "30",
+                  "label": "30 min"
+                },
+                {
+                  "value": "60",
+                  "label": "1 h"
+                }
+              ]
+            },
+            "history": {
+              "type": "enum",
+              "label": "History",
+              "default": "inherit",
+              "options": [
+                {
+                  "value": "inherit",
+                  "label": "Inherit"
+                },
+                {
+                  "value": "15",
+                  "label": "15 min"
+                },
+                {
+                  "value": "30",
+                  "label": "30 min"
+                },
+                {
+                  "value": "60",
+                  "label": "1 h"
+                },
+                {
+                  "value": "180",
+                  "label": "3 h"
+                },
+                {
+                  "value": "360",
+                  "label": "6 h"
+                },
+                {
+                  "value": "720",
+                  "label": "12 h"
+                },
+                {
+                  "value": "1440",
+                  "label": "24 h"
+                }
+              ]
+            }
+          }
+        },
+        "openai": {
+          "type": "group",
+          "label": "OpenAI",
+          "description": "Inherit uses the global interval.",
+          "fields": {
+            "enabled": {
+              "type": "boolean",
+              "label": "Enabled",
+              "default": true,
+              "description": "Reopen Uptime to apply."
+            },
+            "live": {
+              "type": "enum",
+              "label": "Live",
+              "default": "inherit",
+              "options": [
+                {
+                  "value": "inherit",
+                  "label": "Inherit"
+                },
+                {
+                  "value": "1",
+                  "label": "1 min"
+                },
+                {
+                  "value": "2",
+                  "label": "2 min"
+                },
+                {
+                  "value": "5",
+                  "label": "5 min"
+                },
+                {
+                  "value": "10",
+                  "label": "10 min"
+                },
+                {
+                  "value": "15",
+                  "label": "15 min"
+                },
+                {
+                  "value": "30",
+                  "label": "30 min"
+                },
+                {
+                  "value": "60",
+                  "label": "1 h"
+                }
+              ]
+            }
+          }
+        },
+        "anthropic": {
+          "type": "group",
+          "label": "Anthropic",
+          "description": "Inherit uses the global interval.",
+          "fields": {
+            "enabled": {
+              "type": "boolean",
+              "label": "Enabled",
+              "default": true,
+              "description": "Reopen Uptime to apply."
+            },
+            "live": {
+              "type": "enum",
+              "label": "Live",
+              "default": "inherit",
+              "options": [
+                {
+                  "value": "inherit",
+                  "label": "Inherit"
+                },
+                {
+                  "value": "1",
+                  "label": "1 min"
+                },
+                {
+                  "value": "2",
+                  "label": "2 min"
+                },
+                {
+                  "value": "5",
+                  "label": "5 min"
+                },
+                {
+                  "value": "10",
+                  "label": "10 min"
+                },
+                {
+                  "value": "15",
+                  "label": "15 min"
+                },
+                {
+                  "value": "30",
+                  "label": "30 min"
+                },
+                {
+                  "value": "60",
+                  "label": "1 h"
+                }
+              ]
+            },
+            "history": {
+              "type": "enum",
+              "label": "History",
+              "default": "inherit",
+              "options": [
+                {
+                  "value": "inherit",
+                  "label": "Inherit"
+                },
+                {
+                  "value": "15",
+                  "label": "15 min"
+                },
+                {
+                  "value": "30",
+                  "label": "30 min"
+                },
+                {
+                  "value": "60",
+                  "label": "1 h"
+                },
+                {
+                  "value": "180",
+                  "label": "3 h"
+                },
+                {
+                  "value": "360",
+                  "label": "6 h"
+                },
+                {
+                  "value": "720",
+                  "label": "12 h"
+                },
+                {
+                  "value": "1440",
+                  "label": "24 h"
+                }
+              ]
+            }
+          }
+        },
+        "futbol": {
+          "type": "group",
+          "label": "Futbol",
+          "description": "Inherit uses the global interval.",
+          "fields": {
+            "enabled": {
+              "type": "boolean",
+              "label": "Enabled",
+              "default": true,
+              "description": "Reopen Uptime to apply."
+            },
+            "live": {
+              "type": "enum",
+              "label": "Live",
+              "default": "inherit",
+              "options": [
+                {
+                  "value": "inherit",
+                  "label": "Inherit"
+                },
+                {
+                  "value": "1",
+                  "label": "1 min"
+                },
+                {
+                  "value": "2",
+                  "label": "2 min"
+                },
+                {
+                  "value": "5",
+                  "label": "5 min"
+                },
+                {
+                  "value": "10",
+                  "label": "10 min"
+                },
+                {
+                  "value": "15",
+                  "label": "15 min"
+                },
+                {
+                  "value": "30",
+                  "label": "30 min"
+                },
+                {
+                  "value": "60",
+                  "label": "1 h"
+                }
+              ]
+            }
+          }
+        },
+        "jira": {
+          "type": "group",
+          "label": "Jira",
+          "description": "Inherit uses the global interval.",
+          "fields": {
+            "enabled": {
+              "type": "boolean",
+              "label": "Enabled",
+              "default": true,
+              "description": "Reopen Uptime to apply."
+            },
+            "live": {
+              "type": "enum",
+              "label": "Live",
+              "default": "inherit",
+              "options": [
+                {
+                  "value": "inherit",
+                  "label": "Inherit"
+                },
+                {
+                  "value": "1",
+                  "label": "1 min"
+                },
+                {
+                  "value": "2",
+                  "label": "2 min"
+                },
+                {
+                  "value": "5",
+                  "label": "5 min"
+                },
+                {
+                  "value": "10",
+                  "label": "10 min"
+                },
+                {
+                  "value": "15",
+                  "label": "15 min"
+                },
+                {
+                  "value": "30",
+                  "label": "30 min"
+                },
+                {
+                  "value": "60",
+                  "label": "1 h"
+                }
+              ]
+            },
+            "history": {
+              "type": "enum",
+              "label": "History",
+              "default": "inherit",
+              "options": [
+                {
+                  "value": "inherit",
+                  "label": "Inherit"
+                },
+                {
+                  "value": "15",
+                  "label": "15 min"
+                },
+                {
+                  "value": "30",
+                  "label": "30 min"
+                },
+                {
+                  "value": "60",
+                  "label": "1 h"
+                },
+                {
+                  "value": "180",
+                  "label": "3 h"
+                },
+                {
+                  "value": "360",
+                  "label": "6 h"
+                },
+                {
+                  "value": "720",
+                  "label": "12 h"
+                },
+                {
+                  "value": "1440",
+                  "label": "24 h"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

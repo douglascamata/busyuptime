@@ -1,0 +1,31 @@
+node_modules
+dist
+*.log
+
+# Yarn 2+ install state, rebuilt on every install
+.yarn/install-state.gz
+
+# Vite reads these, and they tend to hold secrets
+.env
+.env.*
+
+# Editor and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.sw?
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Local agent artifacts
+/.agents/
+
+# Rebuilt by the icon workshop
+/design-ui/editor.html
+/design-ui/icons.json
+
+# Saved icon editor drawings and alternatives
+/design-ui/output/
