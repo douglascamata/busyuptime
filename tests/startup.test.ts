@@ -67,7 +67,7 @@ test('startup remains interactive, checks current status first, and isolates pro
     return healthy(url);
   });
   await settle();
-  assert.ok(runtime.text().includes('CHECKING'));
+  assert.ok(runtime.text().includes('CHECKING...'));
   assert.equal(releases.length,1);
   await runtime.input('start');assert.equal(runtime.elements.get('front-animation-0').path,'animations/github-1.anim');
   await runtime.input('encoder',1);assert.equal(runtime.elements.get('front-animation-0').path,'animations/openai-1.anim');
@@ -214,9 +214,9 @@ test('settings load before monitoring; a failed settings read uses enabled defau
   let release:(response:Response)=>void=()=>{};
   const settings=new Promise<Response>(resolve=>release=resolve);
   const runtime=app(async()=>{throw new Error('Unexpected remote request');},cached(60000,60000),settings);
-  await settle();assert.ok(runtime.text().includes('CHECKING'));
+  await settle();assert.ok(runtime.text().includes('CHECKING...'));
   await runtime.input('start');await runtime.input('encoder',1);
-  await runtime.input('ok');assert.ok(runtime.text().includes('CHECKING'));
+  await runtime.input('ok');assert.ok(runtime.text().includes('CHECKING...'));
   release(new Response('Unavailable',{status:503}));await settle();
   assert.ok(runtime.text().includes('ALL UP'));
   await runtime.input('start');await runtime.input('encoder',1);
@@ -840,4 +840,25 @@ test('Hold OK during live check still queues history, selected history runs firs
   await settle();
   assert.ok(runtime2.text().includes('1 enabled'),'Corrupt demo-v1 must keep disabled providers excluded');
   assert.ok([...runtime2.timers.values()].some(t=>t.ms===5*60000),'Future checkedAt must clamp poll due to liveMs');
+});
+
+test('short OK on summary shows front and back refresh indicators until live checks finish',async()=>{
+  const saved=cached(60000,60000);
+  let release:(r:Response)=>void=()=>{};
+  const runtime=app(async url=>{
+    if(url.includes('githubstatus'))return new Promise<Response>(resolve=>{release=resolve;});
+    return healthy(url);
+  },saved,'logo',{providers:{openai:{enabled:false},anthropic:{enabled:false},futbol:{enabled:false},jira:{enabled:false}}});
+  await settle();
+  assert.equal(refreshLight(runtime),false);
+  assert.notEqual(runtime.elements.get('back-rectangle-0').fill_colors[0],'#D6DEE4FF');
+  await runtime.input('ok');
+  assert.equal(refreshLight(runtime),true,'Summary OK must light the front refresh square immediately');
+  assert.equal(runtime.elements.get('back-rectangle-0').fill_colors[0],'#D6DEE4FF','Summary OK must light the back refresh square immediately');
+  assert.ok(runtime.text().includes('REFRESHING...'));
+  release(reply({status:{indicator:'none'},incidents:[]}));
+  await settle();
+  assert.equal(refreshLight(runtime),false);
+  assert.notEqual(runtime.elements.get('back-rectangle-0').fill_colors[0],'#D6DEE4FF');
+  assert.deepEqual(runtime.errors,[]);
 });

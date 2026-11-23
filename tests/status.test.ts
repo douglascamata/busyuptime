@@ -68,3 +68,61 @@ test("interior unobserved days render as transparent gaps, non-ASCII runs collap
   assert.equal(sanitizeName("We\u00e2\u0080\u0099re"), "We re");
   assert.equal(refreshInterval({ refresh: { live: "0" }, providers: { github: { live: "bad" } } }, "github", "live"), 5 * 60_000);
 });
+
+test("back screen avoids tiny font, mirrors history state and refresh, and aligns status headers", () => {
+  const time = Date.parse("2026-11-04T20:00:00Z");
+  const history = { firstDay: utcDay(time) - 38, days: Array(39).fill(0) as (-1 | 0 | 1 | 2)[] };
+  const activeCurrent = { level: 2 as const, incidents: 1, checkedAt: time, affected: [{ name: "API", startedAt: time - 600_000 }] };
+  const futbolCurrent = { level: 2 as const, incidents: 3, checkedAt: time, affected: [] };
+  const healthyCurrent = { level: 0 as const, incidents: 0, checkedAt: time, affected: [] };
+
+  const cases: ReturnType<typeof screenElements>[] = [
+    screenElements(providers[0], healthyCurrent, history, false, "ALL UP", time, false, 0, false, 5, false, false),
+    screenElements(providers[0], healthyCurrent, history, false, "ALL UP", time, false, 0, false, 5, false, true),
+    screenElements(providers[0], activeCurrent, history, false, "ISSUES", time, false, 0, false, 5, false, false, "1/2"),
+    screenElements(undefined, null, null, false, "CHECKING", time, false, 0, false, 0, false, false),
+    screenElements(providers[0], healthyCurrent, history, false, "STALE", time, false, 0, false, 5, false, false),
+    screenElements(providers[0], null, null, false, "OFFLINE", time, false, 0, false, 5, false, false),
+    screenElements(undefined, null, null, false, "OFF", time, false, 0, false, 0, false, false),
+    screenElements(providers[0], healthyCurrent, history, true, "ALL UP", time, false, 0, false, 5, false, false),
+    screenElements(providers[0], activeCurrent, history, true, "ISSUES", time, false, 0, true, 5, false, true),
+    screenElements(providers[3], futbolCurrent, history, true, "ISSUES", time, false, 0, false, 5, false, false),
+    screenElements(providers[0], null, null, true, "CHECKING", time, false, 0, false, 5, false, true),
+    screenElements(providers[0], healthyCurrent, history, true, "STALE", time, false, 0, false, 5, false, false),
+    screenElements(providers[0], null, null, true, "OFFLINE", time, false, 0, false, 5, false, false),
+  ];
+
+  for (const frame of cases) {
+    assert.equal(frame.length, 18);
+    for (const el of frame) {
+      if (el.display === "back" && el.type === "text" && el.text) {
+        assert.notEqual(el.font, "tiny", `Back text "${el.text}" must not use tiny font`);
+      }
+    }
+  }
+
+  // Futbol history back screen shows the IP count alongside the front.
+  const futbolHistory = cases[9];
+  assert.ok(futbolHistory.some(e => e.display === "back" && e.type === "text" && e.text === "3 IPs"));
+
+  // History without a card aligns ALL UP, STALE, OFFLINE, and CHECKING headers at y = 2.
+  for (const frame of [cases[7], cases[10], cases[11], cases[12]]) {
+    const header = frame.find(e => e.id === "front-text-1")!;
+    assert.ok(header.type === "text");
+    assert.equal(header.y, 2, `Expected y=2 for front history header "${header.text}"`);
+  }
+
+  // State icons: OFFLINE uses red X, STALE uses amber ?, OFF uses muted X, CHECKING has ellipsis.
+  assert.ok(cases[5].some(e => e.display === "front" && e.type === "image" && e.path === "images/error-FF4040-1.png"));
+  assert.ok(cases[5].some(e => e.display === "back" && e.type === "image" && e.path === "images/error-FFFFFF-3.png"));
+  assert.ok(cases[4].some(e => e.display === "front" && e.type === "image" && e.path === "images/unknown-FFB000-1.png"));
+  assert.ok(cases[6].some(e => e.display === "front" && e.type === "image" && e.path === "images/error-98A4AD-1.png"));
+  assert.ok(cases[6].some(e => e.display === "back" && e.type === "image" && e.path === "images/error-FFFFFF-3.png"));
+  assert.ok(cases[3].some(e => e.display === "front" && e.type === "text" && e.text === "CHECKING..."));
+  assert.ok(cases[3].some(e => e.display === "back" && e.type === "text" && e.text === "LOADING..."));
+  assert.ok(cases[10].some(e => e.display === "front" && e.type === "text" && e.text === "CHECKING..."));
+  assert.ok(cases[10].some(e => e.display === "back" && e.type === "rectangle" && e.fill_colors?.[0] === "#D6DEE4FF"));
+  assert.ok(cases[12].some(e => e.display === "front" && e.type === "image" && e.path === "images/error-FF4040-1.png"));
+  assert.ok(cases[12].some(e => e.display === "back" && e.type === "text" && e.text === "Offline"));
+  assert.ok(cases[12].some(e => e.display === "back" && e.type === "text" && e.text === "HOLD OK TO REFRESH"));
+});

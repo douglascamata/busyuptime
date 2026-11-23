@@ -5,14 +5,18 @@ See [architecture](architecture.md), [UX](ux.md), and [providers](providers.md) 
 
 ## Build and install
 
-Use Node 24 or 25, Python 3, and Pillow. `.nvmrc` specifies Node 24.
+Use Node 24 or 25, Python 3, and Pillow. `.nvmrc` specifies Node 24. On macOS with `mise` and `uv`:
 
-    python3 -m pip install Pillow
-    npm ci
-    npm run typecheck
-    npm test
-    npm run app:install
-    npm run app:run
+    mise exec -- npm ci
+    mise exec -- npm run typecheck
+    mise exec -- uv run --with pillow npm test
+    mise exec -- npm run app:install
+    mise exec -- npm run app:run
+
+To run standalone Python scripts or the local icon workshop:
+
+    uv run --with pillow python3 script/build_icons.py
+    mise exec -- uv run --with pillow npm run icons
 
 The installable file is `dist/app.douglas.uptime.tgz`. Installation uses USB address `10.0.4.20`.
 To stop the app:

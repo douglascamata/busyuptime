@@ -32,7 +32,8 @@ Active incidents still count when a provider's overall status says healthy.
 Healthy status shows UPTIME / ALL UP with the green heart-and-pulse logo and a green check.
 A provider with issues shows UPTIME / provider name and its colored pixel logo.
 The name is amber for degraded service and red for major incidents.
-Unavailable or stale status keeps a question mark.
+Loading shows `CHECKING...`, stale status shows an amber question mark, offline status shows a red `×`, and `OFF` shows a muted gray `×`.
+When live checks are running (including after pressing OK in summary), the blue 3×3 refresh square lights up at `(69, 2)` on the front and a white 6×6 square plus `REFRESHING...` appears on the rear.
 
 Providers that need attention rotate every four seconds.
 Automatic rotation includes failed or stale checks.
@@ -69,9 +70,10 @@ The middle row uses the full status color. Both outer rows use a matching precom
 Colors do not blend between days. The chart area contains no text.
 The monochrome rear chart uses brighter columns for incident days.
 
-Without a card, a live status icon and label sit above the strip.
+Without a card, a live status icon at `(4, 1)` and label at `(14, 2)` sit above the strip (`CHECKING...` centers at `x=24, y=2` without a `?` icon).
 Healthy status uses a green check and ALL UP. Issues use an alert.
-Unavailable status uses a gray question mark.
+Stale status uses an amber question mark; offline status uses a red `×`.
+The rear screen uses `bold`, `normal`, and all-caps `small` (never `tiny`) and mirrors the live status label or Futbol IP count, refresh indicator, and retry hints (`HOLD OK TO REFRESH`).
 
 ## Incident cards and refresh
 

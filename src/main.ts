@@ -122,10 +122,13 @@ function main(): void {
           const count = details ? (state?.current && (demo || stateLabel === ALL_UP || stateLabel === ISSUES) ? state.current.affected.length : 0) : 0;
           if (!count) { cardIndex = 0; browsing = false; }
           else cardIndex = ((cardIndex % count) + count) % count;
+          const refreshing = !demo && (details
+            ? !!state && (state === checking || !state.due || !state.fails && !state.historyDue)
+            : (!!checking && checkingLive) || states.some(s => !s.due));
           const elements = screenElements(
             state?.provider, state?.current ?? null, state?.history ?? null, details, stateLabel, now,
             demo, cardIndex, browsing, states.length, showName,
-            !demo && !!state && (state === checking || !state.due || !state.fails && !state.historyDue),
+            refreshing,
             page,
           );
           const next: Record<string, string> = {};
