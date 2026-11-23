@@ -68,15 +68,15 @@ active incidents, and an optional count for providers without timed incidents.
 `applySummary` derives the current status and affected-service cards.
 Provider aliases are resolved before data reaches the screens.
 
-Save a compact snapshot after each successful refresh: 39 daily values, current status/cards, check time, and history refresh time. History refresh time survives restarts. Incomplete responses and demo data never replace saved snapshots.
+Save a compact snapshot after each successful refresh: 39 daily values (encoded as a 39-character string; legacy arrays still decode on load), current status/cards, check time, and history refresh time. Back-to-back live and history refreshes for the same provider coalesce into one flash write. History refresh time survives restarts. Incomplete responses and demo data never replace saved snapshots.
 
 Each provider has a separate storage key. The original GitHub key stays intact.
 Disabled providers keep their disk caches but do not load them into runtime state.
 Each `localStorage.setItem` rewrites the app's store to flash, so saves stay compact.
 
-## Conditional history requests
+## Conditional requests
 
-GitHub, Anthropic, and Jira use conditional history requests. After a complete response, Uptime saves its ETag with the daily chart. Later checks send `If-None-Match`; a `304 Not Modified` reuses the chart without downloading or parsing the feed. Changed responses are parsed before replacing the validator. Failed responses preserve the saved chart and validator. The cache survives app restarts. Each new UTC day requires a full read to rebuild daily values, including continuing incidents. Live checks still download fresh status data.
+GitHub, Anthropic, and Jira use persisted ETags for independent history requests, and all live adapters support in-memory `If-None-Match` ETags (`Summary` on Statuspage `/api/v2/summary.json`, `blocked-any.txt` on Futbol, and `incidents.json` on OpenAI). After a complete history response, Uptime saves its ETag with the daily chart. Later checks send `If-None-Match`; a `304 Not Modified` reuses the cached chart or current status without downloading or parsing the feed. Changed responses are parsed before replacing the validator. Failed responses preserve the saved chart and validator. The history cache survives app restarts. Each new UTC day requires a full history read to rebuild daily values, including continuing incidents.
 
 `conditionalFetch(url, etag?)` in `src/transport.ts` handles the HTTP condition only. It releases a 304 response and returns `{ unchanged: true, etag }`. All other responses return as `{ unchanged: false, response }` for caller-owned error handling and streaming. The helper stores no response, parsed data, or ETag. Callers decide which validator to supply and save a new one only after parsing succeeds. Retry rules and refresh schedules stay with their existing callers.
 

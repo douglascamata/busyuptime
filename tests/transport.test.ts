@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {fetchSummary, fetchHistory} from '../src/statuspage.ts';
-import {stream, conditionalFetch} from '../src/transport.ts';
+import {stream, streamBytes, setDrawWait, conditionalFetch} from '../src/transport.ts';
 
 function reply(value: string): Response { return new Response(value); }
 
@@ -89,16 +89,25 @@ test('large remote responses stop at the budget and close their stream', async (
   } finally { globalThis.fetch = original; }
 });
 
-test('live status calls are sequential and do not fetch historical JSON', async () => {
+test('live status uses a single summary endpoint with ETag 304 support and does not fetch historical JSON', async () => {
   const calls: string[] = [];
+  const headers: (string | null)[] = [];
   const original = globalThis.fetch;
-  globalThis.fetch = async input => {
+  globalThis.fetch = async (input, init) => {
     calls.push(String(input));
-    return reply(calls.length === 1 ? '{"status":{"indicator":"minor"}}' : '{"incidents":[]}');
+    headers.push(new Headers(init?.headers).get('If-None-Match'));
+    if (calls.length === 1) {
+      return new Response('{"page":{},"components":[{"name":"API","description":"ignored"}],"incidents":[],"scheduled_maintenances":[],"status":{"indicator":"minor"}}', { headers: { ETag: 'W/"sum-1"' } });
+    }
+    return { status: 304, ok: false, body: { cancel: async () => {}, getReader: () => assert.fail('304 must not be parsed') } } as unknown as Response;
   };
   try {
-    assert.deepEqual(await fetchSummary('https://www.githubstatus.com', Date.now(), () => false), {summary:{status:{indicator:'minor'},incidents:[]},history:undefined});
-    assert.deepEqual(calls.map(url=>new URL(url).pathname), ['/api/v2/status.json','/api/v2/incidents/unresolved.json']);
+    const first = await fetchSummary('https://www.githubstatus.com', Date.now(), () => false);
+    assert.deepEqual(first, { summary: { status: { indicator: 'minor' }, incidents: [] }, etag: 'W/"sum-1"' });
+    const second = await fetchSummary('https://www.githubstatus.com', Date.now(), () => false, first.etag);
+    assert.deepEqual(second, { unchanged: true, etag: 'W/"sum-1"' });
+    assert.deepEqual(calls.map(url => new URL(url).pathname), ['/api/v2/summary.json', '/api/v2/summary.json']);
+    assert.deepEqual(headers, [null, 'W/"sum-1"']);
   } finally { globalThis.fetch = original; }
 });
 
@@ -110,19 +119,40 @@ test('quitting does not start another network request', async () => {
   } finally { globalThis.fetch = original; }
 });
 
-test('an incomplete unresolved list retries without repeating the completed status request', async () => {
-  const original=globalThis.fetch;
-  const calls:string[]=[];
-  let lists=0;
-  globalThis.fetch=async input=>{
-    const path=new URL(String(input)).pathname;calls.push(path);
-    if(path.endsWith('status.json'))return reply('{"status":{"indicator":"minor"}}');
-    return reply(++lists===1 ? '{"incidents":[' : '{"incidents":[]}');
+test('an incomplete summary retries immediately before returning live status', async () => {
+  const original = globalThis.fetch;
+  const calls: string[] = [];
+  let lists = 0;
+  globalThis.fetch = async input => {
+    const path = new URL(String(input)).pathname; calls.push(path);
+    return reply(++lists === 1 ? '{"incidents":[' : '{"status":{"indicator":"minor"},"incidents":[]}');
   };
   try {
-    const result=await fetchSummary('https://www.githubstatus.com',Date.now(),()=>false);
-    assert.equal(result.summary.status.indicator,'minor');
-    assert.deepEqual(result.summary.incidents,[]);
-    assert.deepEqual(calls,['/api/v2/status.json','/api/v2/incidents/unresolved.json','/api/v2/incidents/unresolved.json']);
-  } finally {globalThis.fetch=original;}
+    const result = await fetchSummary('https://www.githubstatus.com', Date.now(), () => false);
+    assert.equal(result.summary!.status.indicator, 'minor');
+    assert.deepEqual(result.summary!.incidents, []);
+    assert.deepEqual(calls, ['/api/v2/summary.json', '/api/v2/summary.json']);
+  } finally { globalThis.fetch = original; }
+});
+
+test('streamBytes pauses chunk processing while a display draw is in flight', async () => {
+  const original = globalThis.fetch;
+  let releaseDraw!: () => void;
+  let drawPromise: Promise<void> | undefined = new Promise(resolve => { releaseDraw = resolve; });
+  const events: string[] = [];
+  globalThis.fetch = async () => new Response('abcdef');
+  setDrawWait(() => drawPromise);
+  try {
+    const task = streamBytes('https://status.example.test/feed', () => { events.push('chunk'); }, () => false);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(events, [], 'Stream must wait until active draw settles');
+    events.push('draw-done');
+    drawPromise = undefined;
+    releaseDraw();
+    await task;
+    assert.deepEqual(events, ['draw-done', 'chunk']);
+  } finally {
+    setDrawWait(undefined);
+    globalThis.fetch = original;
+  }
 });

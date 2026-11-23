@@ -35,7 +35,10 @@ for provider in providers:
     key = ('' if provider['id'] == 'github' else provider['id'] + '-') + 'history-v1'
     saved = json.loads(stored['data'][key])
     seed['at'] = max(seed['at'], saved['current']['checkedAt'])
-    seed['providers'].append({**provider, 'history': {'firstDay': saved['firstDay'], 'days': saved['days']}})
+    days = saved['days']
+    if isinstance(days, str):
+        days = [{'.': -1, '0': 0, '1': 1, '2': 2}.get(c, -1) for c in days]
+    seed['providers'].append({**provider, 'history': {'firstDay': saved['firstDay'], 'days': days}})
 if not seed['providers']:
     raise SystemExit('Enable a provider and let Uptime save history before running this demo.')
 

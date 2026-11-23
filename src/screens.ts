@@ -2,7 +2,7 @@ import type { DisplayElements } from "@busy-app/busy-lib";
 // IDs belong to the final slots, not the intermediate drawing elements.
 type Unslotted<T> = T extends unknown ? Omit<T, "id"> : never;
 type Element = Unslotted<DisplayElements["elements"][number]>;
-import { ALL_UP, ISSUES, CHECKING, STALE, dailyDots, incidentCard, type Current, type History, type Level } from "./status.ts";
+import { ALL_UP, ISSUES, CHECKING, STALE, HISTORY_DAYS, utcDay, incidentCard, type Current, type History } from "./status.ts";
 
 import type { Provider } from "./providers.ts";
 type DisplayProvider = Pick<Provider, "id" | "name" | "unit">;
@@ -19,16 +19,51 @@ function rect(x: number, y: number, width: number, height: number, color: string
 }
 
 const STATUS_COLORS = ["#20B86A", "#FFB000", "#FF4040"];
+const LEVEL_CHARS = "abc";
+const FRONT_COLORS = "a c #20B86A\nb c #FFB000\nc c #FF4040\nA c #9AFFD5\nB c #FFFF80\nC c #FFB3B3";
+const REAR_COLORS = "a c #808080\nb c #C0C0C0\nc c #FFFFFF";
+
+interface ChartCache { row: string; x: number; y: number; el: Element }
+const chartCache: [ChartCache | null, ChartCache | null] = [null, null];
+
+/** Extract compact visible daily levels without allocating an intermediate 39-element array. */
+function historyRow(history: History | null, now: number): string {
+  const src = history?.days;
+  if (!src) return ".";
+  const offset = utcDay(now) - HISTORY_DAYS + 1 - history.firstDay;
+  let row = "";
+  for (let i = 0; i < HISTORY_DAYS; i++) {
+    const idx = offset + i;
+    if (idx >= 0 && idx < src.length) {
+      const level = src[idx];
+      if (level >= 0 && level <= 2) row += LEVEL_CHARS[level];
+    }
+  }
+  return row || ".";
+}
 
 /** Center known daily columns around x; omit days without data. */
-function chart(dots: Level[], x: number, y: number, scale: number): Element {
-  let row = dots.map(level => "abc"[level]).join("") || ".";
-  x -= Math.ceil(row.length * scale / 2);
-  if (scale === 2) row = row.replace(/./g, "$&$&");
-  // Weather-demo glow: min(round(channel * 0.8) + 128, 255), precomputed.
-  const colors = scale === 1 ? "a c #20B86A\nb c #FFB000\nc c #FF4040\nA c #9AFFD5\nB c #FFFF80\nC c #FFB3B3" : "a c #808080\nb c #C0C0C0\nc c #FFFFFF";
-  const rows = scale === 1 ? [row.toUpperCase(), row, row.toUpperCase()] : Array(6).fill(row);
-  return { type: "xpmbitmap", x, y, data: `! XPM2\n${row.length} ${3 * scale} ${scale === 1 ? 7 : 4} 1\n. c None\n${colors}\n${rows.join("\n")}` };
+function chart(row: string, x: number, y: number, scale: 1 | 2): Element {
+  const slot = scale - 1;
+  const cached = chartCache[slot];
+  if (cached && cached.row === row && cached.x === x && cached.y === y) return cached.el;
+  const drawX = x - Math.ceil(row.length * scale / 2);
+  let data: string;
+  if (scale === 1) {
+    // Weather-demo glow: min(round(channel * 0.8) + 128, 255), precomputed.
+    const glow = row.toUpperCase();
+    data = `! XPM2\n${row.length} 3 7 1\n. c None\n${FRONT_COLORS}\n${glow}\n${row}\n${glow}`;
+  } else {
+    let wide = "";
+    for (let i = 0; i < row.length; i++) {
+      const ch = row[i];
+      wide += ch + ch;
+    }
+    data = `! XPM2\n${wide.length} 6 4 1\n. c None\n${REAR_COLORS}\n${wide}\n${wide}\n${wide}\n${wide}\n${wide}\n${wide}`;
+  }
+  const el: Element = { type: "xpmbitmap", x: drawX, y, data };
+  chartCache[slot] = { row, x, y, el };
+  return el;
 }
 
 function image(name: string, x: number, y: number): Element {
@@ -44,6 +79,25 @@ function statusIcon(label: string, color: string, x: number, y: number, scale: n
 function providerName(provider: DisplayProvider, side: number, x: number, y: number): Element {
   return { type: "animation", path: `animations/${provider.id}-${side}.anim`, x, y, loop: !!((motion as Record<string, number>)[provider.id] & side) };
 }
+
+const EMPTY: readonly Element[] = [
+  text("", 0, 0),
+  rect(0, 0, 1, 1, "#00000000"),
+  { type: "xpmbitmap", x: 0, y: 0, data: "! XPM2\n1 1 1 1\n. c None\n." },
+  { type: "image", path: "images/uptime.png", x: 0, y: 0, opacity: 0 } as Element,
+  { type: "animation", path: "animations/blank.anim", x: 0, y: 0, loop: false },
+];
+
+const TYPE_GROUP: Record<string, number> = {
+  text: 0,
+  rectangle: 1,
+  xpmbitmap: 2,
+  image: 3,
+  animation: 4,
+};
+
+const FRONT_COUNTS = [3, 2, 1, 2, 1];
+const BACK_COUNTS = [4, 1, 1, 2, 1];
 
 export function screenElements(provider: DisplayProvider | undefined, current: Current | null, history: History | null, details: boolean, label: string, now: number, demo = false, cardIndex = 0, browsing = false, total = 1, showName = false, refreshing = false, page = ""): DisplayElements["elements"] {
   const hasIssues = label === ISSUES;
@@ -67,7 +121,9 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
       text(summaryText, 23, summaryY, summaryColor, summaryFont),
       image(logo ?? "uptime", 2, 0));
     if (hasIssues) {
-      front.push({ ...text(`! ${count}`, 69, 9, summaryColor), align: "top_right" });
+      const badge = text(`! ${count}`, 69, 9, summaryColor);
+      badge.align = "top_right";
+      front.push(badge);
     } else if (label !== "OFF") {
       front.push(statusIcon(label, color, 61, 4, 1));
     }
@@ -83,7 +139,7 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
       text(info, 40, 41, secondary, "small"),
       text(current ? `Checked ${new Date(current.checkedAt).toISOString().slice(11, 16)} UTC` : label === "OFF" ? "" : "Loading", 8, 59, secondary));
   } else if (provider) {
-    const dots = dailyDots(history, now);
+    const row = historyRow(history, now);
     const service = !stale && current ? current.affected[cardIndex] : undefined;
     const card = service ? incidentCard(service, now) : null;
     const counted = hasIssues && provider.unit;
@@ -93,14 +149,20 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
     const countX = counted ? 24 - Math.floor((5 + countText.indexOf(" ") * 4 +
       (lines.length === 1 ? 3 + (unitWidths as Record<string, number>)[provider.id] + (count === 1 ? 0 : 4) : 0)) / 2) : 0;
     const backY = card ? 51 : 37;
-    front.push(chart(dots, 24, lines.length > 1 ? 12 : 10, 1),
+    const panel = rect(48, 0, 24, 16, "#182129FF");
+    panel.z_index = 0;
+    front.push(chart(row, 24, lines.length > 1 ? 12 : 10, 1),
       text(counted ? "!" : browsing && card ? "|" : demo ? "DEMO" : "", counted ? countX : browsing ? 0 : 49, counted ? 1 : 0, counted ? color + "FF" : WHITE),
-      { ...rect(48, 0, 24, 16, "#182129FF"), z_index: 0 });
+      panel);
     if (!demo) front.push(showName ? providerName(provider, 1, 48, 5) : image(provider.id, 52, 0));
-    front.push(...lines.map((value, row) => ({ ...text(value, counted && !row ? countX + 5 : card || counted ? 24 : 14, row * 6 + (card ? 0 : label === ALL_UP ? 2 : 1)), align: (card || counted) && !(counted && !row) ? "top_mid" as const : undefined })));
+    for (let r = 0; r < lines.length; r++) {
+      const lineEl = text(lines[r], counted && !r ? countX + 5 : card || counted ? 24 : 14, r * 6 + (card ? 0 : label === ALL_UP ? 2 : 1));
+      if ((card || counted) && !(counted && !r)) lineEl.align = "top_mid";
+      front.push(lineEl);
+    }
     if (!counted) front.push(card ? image("dot-" + color.slice(1), 69, showName ? 11 : 6) : statusIcon(label, color, 4, 1, 1));
 
-    back.push(chart(dots, 53, backY, 2),
+    back.push(chart(row, 53, backY, 2),
       text(demo ? "DEMO" : "", 8, 7, WHITE, "small"));
     if (!demo) back.push(providerName(provider, 2, 8, 7));
     back.push(image(provider.id, 113, backY - 5),
@@ -114,28 +176,29 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
       front.push(rect(69, 2, 3, 3, "#409CFFFF"));
     }
   }
-  return [
-    ...slots(front, "front", [3, 2, 1, 2, 1]),
-    ...slots(back, "back", [4, 1, 1, 2, 1]),
-  ];
+  const result: DisplayElements["elements"] = new Array(18);
+  fillSlots(result, 0, front, "front", FRONT_COUNTS);
+  fillSlots(result, 9, back, "back", BACK_COUNTS);
+  return result;
 }
 
 /** Firmware requires each ID to keep the same element type and display. */
-function slots(elements: Element[], display: "front" | "back", counts: number[]): DisplayElements["elements"] {
-  const empty: Element[] = [
-    text("", 0, 0),
-    rect(0, 0, 1, 1, "#00000000"),
-    { type: "xpmbitmap", x: 0, y: 0, data: "! XPM2\n1 1 1 1\n. c None\n." },
-    { ...image("uptime", 0, 0), opacity: 0 } as Element,
-    { type: "animation", path: "animations/blank.anim", x: 0, y: 0, loop: false },
-  ];
-  const result: DisplayElements["elements"] = [];
-  empty.forEach((fallback, group) => {
+function fillSlots(out: DisplayElements["elements"], base: number, elements: Element[], display: "front" | "back", counts: number[]): void {
+  const offsets = [0, counts[0], counts[0] + counts[1], counts[0] + counts[1] + counts[2], counts[0] + counts[1] + counts[2] + counts[3]];
+  const seen = [0, 0, 0, 0, 0];
+  for (let i = 0; i < elements.length; i++) {
+    const el = elements[i];
+    const group = TYPE_GROUP[el.type];
+    const idx = seen[group];
+    if (idx >= counts[group]) continue;
+    seen[group] = idx + 1;
+    out[base + offsets[group] + idx] = { z_index: 1, ...el, id: display + "-" + el.type + "-" + idx, display };
+  }
+  for (let group = 0; group < EMPTY.length; group++) {
+    const fallback = EMPTY[group];
     const type = fallback.type;
-    const used = elements.filter(element => element.type === type);
-    for (let i = 0; i < counts[group]; i++) {
-      result.push({ z_index: 1, ...(used[i] ?? fallback), id: display + "-" + type + "-" + i, display });
+    for (let idx = seen[group]; idx < counts[group]; idx++) {
+      out[base + offsets[group] + idx] = { z_index: 1, ...fallback, id: display + "-" + type + "-" + idx, display };
     }
-  });
-  return result;
+  }
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {IncidentStream, readIncidents} from '../src/incidents.ts';
+import {IncidentStream, SummaryStream, readIncidents} from '../src/incidents.ts';
 import {providers, normalize} from '../src/providers.ts';
 import {applySummary, dailyDots, utcDay, incidentCard} from '../src/status.ts';
 
@@ -51,13 +51,14 @@ test('Jira streams its full history and maps a real three-service incident to ti
   globalThis.fetch = async input => {
     const path = new URL(String(input)).pathname;
     calls.push(path);
-    return chunks(path.endsWith('status.json') ? '{"status":{"indicator":"none"}}'
-      : path.endsWith('unresolved.json') ? JSON.stringify({incidents:[{...incident, status:'investigating', resolved_at:null}]}) : raw, 256);
+    return chunks(path.endsWith('summary.json')
+      ? JSON.stringify({ page: { id: 'p' }, components: [{ name: 'Viewing content', description: 'skip me' }], incidents: [{ ...incident, status: 'investigating', resolved_at: null }], scheduled_maintenances: [], status: { indicator: 'none' } })
+      : raw, 256);
   };
   try {
     const result = await provider.read(provider.base, now, () => false);
-    assert.deepEqual(calls, ['/api/v2/status.json', '/api/v2/incidents/unresolved.json']);
-    const current = applySummary(normalize(provider, result.summary), null, now).current;
+    assert.deepEqual(calls, ['/api/v2/summary.json']);
+    const current = applySummary(normalize(provider, result.summary!), null, now).current;
     assert.equal(current.incidents, 1);
     assert.equal(current.level, 2);
     assert.deepEqual(current.affected.map(c => c.name), ['Content', 'Search', 'Automate']);
@@ -115,10 +116,10 @@ test('OpenAI joins feed components by incident id and uses API timestamps for du
   try {
     const provider=providers[1];
     const result=await provider.read(provider.base,now,()=>false);
-    assert.equal(result.summary.incidents.length,2);
-    assert.deepEqual(result.summary.incidents[0].components,[{name:'File uploads'}]);
-    assert.ok(result.summary.incidents[1].components!.length > 1);
-    const current=applySummary(normalize(provider,result.summary),null,now).current;
+    assert.equal(result.summary!.incidents.length,2);
+    assert.deepEqual(result.summary!.incidents[0].components,[{name:'File uploads'}]);
+    assert.ok(result.summary!.incidents[1].components!.length > 1);
+    const current=applySummary(normalize(provider,result.summary!),null,now).current;
     assert.equal(current.incidents,2);assert.equal(current.level,1);
     assert.equal(current.affected[0].name,'Uploads');
     assert.equal(current.affected[0].startedAt,Date.parse(data.incidents[0].created_at));
@@ -218,9 +219,9 @@ test('OpenAI stops after complete entries for every active incident, before unre
   };
   try {
     const result = await providers[1].read(providers[1].base, now, () => false);
-    assert.equal(result.summary.incidents.length, 2);
-    assert.deepEqual(result.summary.incidents[0].components, [{name:'File uploads'}]);
-    assert.ok(result.summary.incidents[1].components!.length > 1);
+    assert.equal(result.summary!.incidents.length, 2);
+    assert.deepEqual(result.summary!.incidents[0].components, [{name:'File uploads'}]);
+    assert.ok(result.summary!.incidents[1].components!.length > 1);
     assert.equal(reads, 2);
     assert.equal(cancelled, true);
   } finally {globalThis.fetch=original;}
@@ -252,7 +253,34 @@ test('OpenAI retries each failed download independently and discards partial com
   };
   try {
     const result=await providers[1].read(providers[1].base,now,()=>false);
-    assert.deepEqual(result.summary.incidents.map(i=>i.components),[[{name:'File uploads'}],[{name:'Codex'}]]);
+    assert.deepEqual(result.summary!.incidents.map(i=>i.components),[[{name:'File uploads'}],[{name:'Codex'}]]);
     assert.deepEqual(calls,['/api/v2/status.json','/api/v2/incidents.json','/api/v2/incidents.json','/history.atom','/history.atom']);
   } finally {globalThis.fetch=original;}
+});
+
+test('SummaryStream parses status and incidents in any key order across every chunk size while skipping components', () => {
+  const inc = { id: 'i1', name: 'API slow', impact: 'minor', status: 'investigating', created_at: '2026-11-04T12:00:00Z', incident_updates: [{ body: 'long prose } ] \"' }], components: [{ name: 'API' }] };
+  const bodies = [
+    JSON.stringify({ page: { id: 'p' }, components: [{ name: 'A', description: 'x'.repeat(200) }], incidents: [inc], scheduled_maintenances: [{ id: 'm1' }], status: { indicator: 'minor', description: 'Minor' } }),
+    JSON.stringify({ status: { indicator: 'none' }, incidents: [], page: { id: 'p' } }),
+  ];
+  for (const raw of bodies) {
+    const expected = JSON.parse(raw);
+    for (const size of [1, 2, 3, 7, 19, 64, raw.length]) {
+      const items: any[] = [];
+      const parser = new SummaryStream(item => items.push(item));
+      for (let i = 0; i < raw.length; i += size) parser.push(new TextEncoder().encode(raw.slice(i, i + size)));
+      const status = parser.finish();
+      assert.deepEqual(status, expected.status);
+      assert.equal(items.length, expected.incidents.length);
+      if (items.length) {
+        assert.equal(items[0].id, 'i1');
+        assert.equal(items[0].incident_updates, null);
+        assert.deepEqual(items[0].components, [{ name: 'API' }]);
+      }
+    }
+  }
+  const truncated = new SummaryStream(() => {});
+  truncated.push(new TextEncoder().encode('{"incidents":[],"status":{"indicator":"none"}'));
+  assert.throws(() => truncated.finish(), /Incomplete summary/);
 });

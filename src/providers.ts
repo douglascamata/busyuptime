@@ -1,12 +1,19 @@
 import { fetchSummary, fetchHistory } from "./statuspage.ts";
 import { fetchOpenAI } from "./openai.ts";
 import { fetchFutbol } from "./futbol.ts";
-import type { History, Summary } from "./status.ts";
+import { sanitizeName, type History, type Summary } from "./status.ts";
+
+export interface LiveResult {
+  summary?: Summary;
+  history?: History;
+  etag?: string;
+  unchanged?: boolean;
+}
 
 export interface Provider {
-  id: string; name: string; base: string; 
+  id: string; name: string; base: string;
   unit?: string;
-  read: (base: string, now: number, stopped: () => boolean) => Promise<{ summary: Summary; history?: History }>;
+  read: (base: string, now: number, stopped: () => boolean, etag?: string, cached?: History | null) => Promise<LiveResult>;
   history?: (base: string, now: number, stopped: () => boolean, cached?: History | null) => Promise<History>;
   aliases: Record<string, string>;
   fallback?: (title: string) => string;
@@ -44,7 +51,9 @@ export const providers: Provider[] = [
 export function normalize(provider: Provider, summary: Summary): Summary {
   for (const incident of summary.incidents) {
     if (!incident.components?.length) incident.components = [{ name: provider.fallback?.(incident.name) ?? provider.name }];
-    for (const component of incident.components) component.name = provider.aliases[component.name] ?? component.name;
+    for (const component of incident.components) {
+      component.name = sanitizeName(provider.aliases[component.name] ?? component.name);
+    }
   }
   return summary;
 }

@@ -17,11 +17,10 @@ See [architecture](architecture.md) for polling, retry, and persistence rules.
 
 ## Statuspage: GitHub, Anthropic, and Jira
 
-These providers share `src/statuspage.ts`. Live checks read the small status and
-unresolved-incident endpoints. Independent history streams the full incident list.
-History uses ETags only after a complete, successful parse.
+These providers share `src/statuspage.ts`. Live checks stream `/api/v2/summary.json` in a single request, skipping components and scheduled maintenance, and use in-memory ETags (`If-None-Match`) so unchanged polls return `304 Not Modified`. Independent history streams the full incident list.
+History uses persisted ETags only after a complete, successful parse.
 
-Jira uses the shared Statuspage adapter. It checks the small status and unresolved-incident endpoints first, then streams the full incident history separately. Component aliases shorten names for the cards (for example, Viewing content → Content and Automation for Jira → Automate). One incident can produce several component cards, but still counts as one incident. Its enable toggle and both refresh overrides use the standard settings. The blue logo is stored directly in `src/images/jira.png`. The editor shows Jira's original status-page mark for reference.
+Jira uses the shared Statuspage adapter. It streams `/api/v2/summary.json` first, then streams the full incident history separately. Component aliases shorten names for the cards (for example, Viewing content → Content and Automation for Jira → Automate). One incident can produce several component cards, but still counts as one incident. Its enable toggle and both refresh overrides use the standard settings. The blue logo is stored directly in `src/images/jira.png`. The editor shows Jira's original status-page mark for reference.
 
 ## OpenAI
 

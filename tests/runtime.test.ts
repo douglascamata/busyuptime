@@ -46,8 +46,8 @@ test('compiled app handles navigation, failure, backoff, and quit without blanki
       }
       if (offline) throw new Error('DNS timeout');
       if (url.endsWith('.txt')) return new Response('',{headers:{'content-length':'0'}});
+      if (url.endsWith('/summary.json')) return new Response('{"status":{"indicator":"none"},"incidents":[]}');
       if (url.endsWith('/status.json')) return new Response('{"status":{"indicator":"none"}}');
-      if (url.endsWith('/unresolved.json')) return new Response('{"incidents":[]}');
       return new Response(feed);
     },
   };
@@ -107,8 +107,8 @@ test('demo cards support auto advance, wheel focus, both exit buttons, and clean
       }
       liveRequests++;
       if (url.endsWith('.txt')) return new Response('',{headers:{'content-length':'0'}});
+      if(url.endsWith('/summary.json'))return new Response('{"status":{"indicator":"none"},"incidents":[]}');
       if(url.endsWith('/status.json'))return new Response('{"status":{"indicator":"none"}}');
-      if(url.endsWith('/unresolved.json'))return new Response('{"incidents":[]}');
       return new Response('{"incidents":[]}');
     },
   };

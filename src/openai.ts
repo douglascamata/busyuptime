@@ -1,12 +1,13 @@
-import type { History, Summary } from "./status.ts";
-import { fetchSummary } from "./statuspage.ts";
+import type { History } from "./status.ts";
+import type { LiveResult } from "./providers.ts";
+import { fetchSummaryWithHistory } from "./statuspage.ts";
 import { checkSize, IncompleteResponse, retry, stream } from "./transport.ts";
 
 /** OpenAI's compatibility API omits components; its Atom entries supply them. */
-export async function fetchOpenAI(base: string, now: number, stopped: () => boolean): Promise<{ summary: Summary; history?: History }> {
-  const data = await fetchSummary(base, now, stopped, true);
+export async function fetchOpenAI(base: string, now: number, stopped: () => boolean, etag?: string, cached?: History | null): Promise<LiveResult> {
+  const data = await fetchSummaryWithHistory(base, now, stopped, etag, cached);
   const incidents = data.summary.incidents;
-  if (incidents.length) {
+  if (!data.unchanged && incidents.length) {
     await retry(async () => {
       incidents.forEach(item => { delete item.components; });
       let entry = "";
@@ -30,5 +31,5 @@ export async function fetchOpenAI(base: string, now: number, stopped: () => bool
       if (!complete) throw new IncompleteResponse("Incomplete feed");
     });
   }
-  return data;
+  return { summary: data.summary, history: data.history, etag: data.etag };
 }

@@ -28,7 +28,7 @@ test('football reads the real all-operator list at every chunk boundary, without
         return response(captured, size);
       };
       const result = await provider.read(provider.base, now, () => false);
-      const {current, history} = applySummary(normalize(provider, result.summary), null, now);
+      const {current, history} = applySummary(normalize(provider, result.summary!), null, now);
       assert.equal(current.level, 2);assert.equal(current.incidents, 1);
       assert.deepEqual(current.affected, [], 'The feed has no incident times');
       assert.deepEqual(dailyDots(history, now), [...Array(38).fill(-1), 2]);
@@ -43,9 +43,9 @@ test('empty list clears current status, preserves observed blocked days, and lea
   const original = globalThis.fetch;
   try {
     globalThis.fetch = async () => response(captured);
-    const blocked = applySummary((await fetchFutbol('x', now, () => false)).summary, null, now);
+    const blocked = applySummary((await fetchFutbol('x', now, () => false)).summary!, null, now);
     globalThis.fetch = async () => response('');
-    const clear = (await fetchFutbol('x', now, () => false)).summary;
+    const clear = (await fetchFutbol('x', now, () => false)).summary!;
     assert.equal(clear.count, 0);assert.equal(clear.status.indicator, 'none');
     const recovered = applySummary(clear, blocked.history, now);
     assert.equal(recovered.current.level, 0);assert.equal(recovered.current.incidents, 0);
@@ -111,10 +111,10 @@ test('line counting uses bytes across CRLF boundaries, skips whitespace, and kee
     String.fromCharCode = () => { throw new Error('IP counting must not decode bytes into text'); };
     for (let size = 1; size <= body.length; size++) {
       globalThis.fetch = async () => response(body, size);
-      assert.equal((await fetchFutbol('x', now, () => false)).summary.count, 3);
+      assert.equal((await fetchFutbol('x', now, () => false)).summary!.count, 3);
     }
     globalThis.fetch = async () => response(' \t\r\n\n', 1);
-    assert.equal((await fetchFutbol('x', now, () => false)).summary.count, 0);
+    assert.equal((await fetchFutbol('x', now, () => false)).summary!.count, 0);
   } finally { globalThis.fetch = original; String.fromCharCode = fromCharCode; }
 });
 
@@ -124,8 +124,30 @@ test('IP lines accept CRLF and no final newline; a large list does not retain IP
     for (const [body,count] of [['1.2.3.4\r\n\r\n255.255.255.255',2], ['1.2.3.4\n'.repeat(5000),5000]] as const) {
       globalThis.fetch = async () => response(body);
       const result = await fetchFutbol('x', now, () => false);
-      assert.equal(result.summary.count, count);assert.deepEqual(result.summary.incidents, []);
+      assert.equal(result.summary!.count, count);assert.deepEqual(result.summary!.incidents, []);
     }
+  } finally { globalThis.fetch = original; }
+});
+
+test('football uses conditional GET and reuses status on 304 without scanning', async () => {
+  const original = globalThis.fetch;
+  const headers: (string | null)[] = [];
+  let cancelled = 0;
+  globalThis.fetch = async (_input, init) => {
+    headers.push(new Headers(init?.headers).get('If-None-Match'));
+    if (headers.length === 1) {
+      return new Response(captured, { headers: { 'content-length': String(captured.length), ETag: '"f-1"' } });
+    }
+    return { status: 304, ok: false, body: { cancel: async () => { cancelled++; }, getReader: () => assert.fail('304 must not be scanned') } } as unknown as Response;
+  };
+  try {
+    const first = await fetchFutbol('https://hayahora.futbol/estado/blocked-any.txt', now, () => false);
+    assert.equal(first.summary!.count, 1);
+    assert.equal(first.etag, '"f-1"');
+    const second = await fetchFutbol('https://hayahora.futbol/estado/blocked-any.txt', now, () => false, first.etag);
+    assert.deepEqual(second, { unchanged: true, etag: '"f-1"' });
+    assert.equal(cancelled, 1);
+    assert.deepEqual(headers, [null, '"f-1"']);
   } finally { globalThis.fetch = original; }
 });
 

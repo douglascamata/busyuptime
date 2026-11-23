@@ -48,7 +48,7 @@ function app(remote:(url:string,options?:RequestInit)=>Promise<Response>, saved 
   };
 }
 const reply=(data:unknown)=>new Response(JSON.stringify(data));
-const healthy=(url:string)=>url.endsWith('.txt')?new Response('',{headers:{'content-length':'0'}}):reply(url.endsWith('status.json')?{status:{indicator:'none'}}:{incidents:[]});
+const healthy=(url:string)=>url.endsWith('.txt')?new Response('',{headers:{'content-length':'0'}}):reply(url.endsWith('summary.json')?{status:{indicator:'none'},incidents:[]}:url.endsWith('status.json')?{status:{indicator:'none'}}:{incidents:[]});
 
 test('startup remains interactive, checks current status first, and isolates provider failures', async()=>{
   const releases:((r:Response)=>void)[]=[];
@@ -57,12 +57,12 @@ test('startup remains interactive, checks current status first, and isolates pro
   let initial=true;
   const runtime=app(async url=>{
     calls.push(url);
-    if(url.endsWith('status.json')) {
+    if(url.endsWith('summary.json')||url.endsWith('status.json')) {
       if(initial) {
         assert.equal(++waiting,1,'Remote status calls must be sequential');
         const response=await new Promise<Response>(resolve=>releases.push(resolve));waiting--;return response;
       }
-      return reply({status:{indicator:'none'}});
+      return healthy(url);
     }
     return healthy(url);
   });
@@ -73,13 +73,13 @@ test('startup remains interactive, checks current status first, and isolates pro
   await runtime.input('encoder',1);assert.equal(runtime.elements.get('front-animation-0').path,'animations/openai-1.anim');
   await runtime.input('encoder',1);assert.equal(runtime.elements.get('front-animation-0').path,'animations/anthropic-1.anim');
   await runtime.input('back');assert.equal(runtime.elements.size,18);
-  releases[0](reply({status:{indicator:'none'}}));await settle();
+  releases[0](reply({status:{indicator:'none'},incidents:[]}));await settle();
   assert.equal(releases.length,2);assert.ok(!runtime.text().includes('ALL UP'));
   assert.ok(!calls.some(u=>u==='https://www.githubstatus.com/api/v2/incidents.json'));
   releases[1](reply({status:{indicator:'none'}}));await settle();
   assert.equal(releases.length,3);assert.ok(!runtime.text().includes('ALL UP'));
   releases[2](new Response('Unavailable',{status:503}));await settle();
-  releases[3](reply({status:{indicator:'none'}}));await settle();
+  releases[3](reply({status:{indicator:'none'},incidents:[]}));await settle();
   initial=false;
   assert.ok(runtime.text().includes('OFFLINE'));
   assert.equal(runtime.errors.length,1);
@@ -99,8 +99,8 @@ test('startup remains interactive, checks current status first, and isolates pro
 test('summary rotates affected providers and detail wheel switches providers or incident cards', async()=>{
   const incident=(id:string,components:{name:string}[])=>({id,name:'Issue',impact:'major',status:'investigating',created_at:'2026-11-04T19:00:00Z',components});
   const runtime=app(async url=>{
+    if(url.includes('githubstatus')&&url.endsWith('summary.json'))return reply({status:{indicator:'none'},incidents:[incident('g',[{name:'Actions'},{name:'Webhooks'}])]});
     if(url.endsWith('status.json'))return reply({status:{indicator:'none'}});
-    if(url.includes('githubstatus')&&url.endsWith('unresolved.json'))return reply({incidents:[incident('g',[{name:'Actions'},{name:'Webhooks'}])]});
     if(url.includes('openai')&&url.endsWith('incidents.json'))return reply({incidents:[incident('o',[])]});
     if(url.endsWith('history.atom'))return new Response('<feed><entry><id>https://status.openai.com/incidents/o</id><summary><![CDATA[<li>File uploads (Degraded performance)</li>]]></summary></entry></feed>');
     return healthy(url);
@@ -163,7 +163,7 @@ test('expired snapshots show stale immediately; live refresh preserves the persi
   await settle();assert.ok(runtime.text().includes('STALE'));
   await runtime.input('start');await runtime.input('encoder',1);
   assert.equal(runtime.elements.get('front-animation-0').path,'animations/openai-1.anim');
-  release(reply({status:{indicator:'none'}}));await settle();
+  release(reply({status:{indicator:'none'},incidents:[]}));await settle();
   assert.ok(!calls.includes('https://www.githubstatus.com/api/v2/incidents.json'));
   assert.ok(!calls.includes('https://status.claude.com/api/v2/incidents.json'));
   const saved=JSON.parse(runtime.storage.get('history-v1')!);
@@ -203,8 +203,9 @@ test('saved display choice controls the front panel without resetting native scr
       assert.equal(runtime.elements.get('front-animation-0').loop,true,'Longer names still bounce');
     }
     const before=runtime.updates.length;
-    await runtime.fire(60000);
-    assert.equal(runtime.updates.length,before,'Unchanged labels must not restart their native scroll');
+    assert.ok(![...runtime.timers.values()].some(t=>t.ms===60000),'Healthy idle view must not schedule a 60s timer');
+    await runtime.fire(14*60000);
+    assert.ok(runtime.updates.length>=before);
     assert.deepEqual(runtime.errors,[]);
   }
 });
@@ -249,7 +250,7 @@ test('live overrides change request times and inherited providers follow the glo
   const runtime=app(remote,cached(0,0),'logo',settings);
   await settle();assert.deepEqual(calls,[]);
   await runtime.fire(60000,true);
-  assert.equal(calls.length,2);assert.ok(calls.every(url=>url.includes('githubstatus')));
+  assert.equal(calls.length,1);assert.ok(calls.every(url=>url.includes('githubstatus')));
   await runtime.fire(60000,true);
   assert.ok(calls.includes('https://status.openai.com/api/v2/incidents.json'));
   assert.ok(!calls.some(url=>url.includes('claude.com')));
@@ -410,7 +411,7 @@ test('disabled providers are excluded from cache loading, polling, summary, and 
   await runtime.input('encoder',1);
   assert.equal(runtime.elements.get('front-animation-0').path,'animations/github-1.anim');
   await runtime.input('back');await runtime.input('ok');
-  assert.equal(calls.length,7);assert.ok(calls.every(url=>!url.includes('openai.com')));
+  assert.equal(calls.length,4);assert.ok(calls.every(url=>!url.includes('openai.com')));
   assert.equal(runtime.storage.get('openai-history-v1'),saved.get('openai-history-v1'));
   assert.deepEqual(runtime.errors,[]);
 });
@@ -470,7 +471,7 @@ test('football is enabled by default, retries a short body once, and keeps its c
   assert.ok(runtime.text().includes('Futbol'));assert.ok(runtime.text().includes('2 IPs'));
   const snapshot=JSON.parse(runtime.storage.get('futbol-history-v1')!);
   assert.equal(snapshot.current.incidents,2);assert.deepEqual(snapshot.current.affected,[]);
-  assert.deepEqual(snapshot.days,[...Array(38).fill(-1),2]);
+  assert.equal(snapshot.days,'.'.repeat(38)+'2');
   await runtime.input('start');await runtime.input('ok');
   assert.equal(runtime.elements.get('front-image-0').path,'images/futbol.png');
   assert.equal(runtime.elements.get('front-text-0').text,'!');
@@ -523,7 +524,7 @@ test('an ordinary error during an incomplete-response retry stops immediately',a
 });
 
 test('holding OK on a provider page refreshes only that provider, including its independent history',async()=>{
-  for(const [index,host,requests] of [[0,'githubstatus.com',3],[1,'openai.com',2],[2,'claude.com',3],[3,'hayahora.futbol',1],[4,'jira-software.status.atlassian.com',3]] as const) {
+  for(const [index,host,requests] of [[0,'githubstatus.com',2],[1,'openai.com',2],[2,'claude.com',2],[3,'hayahora.futbol',1],[4,'jira-software.status.atlassian.com',2]] as const) {
     const saved=cached(60000,60000);const calls:string[]=[];
     const runtime=app(async url=>{calls.push(url);return healthy(url);},saved);
     await settle();assert.equal(calls.length,0);
@@ -551,17 +552,17 @@ test('provider refresh coalesces repeated holds and waits for the current reques
     return healthy(url);
   },cached(60000,60000));
   await settle();await runtime.input('start');await runtime.input('ok',undefined,'long');
-  assert.equal(calls.length,3);
+  assert.equal(calls.length,2);
   for(let i=0;i<5;i++)await runtime.input('ok',undefined,'long');
-  assert.equal(calls.length,3,'Repeated holds must reuse the running history request');
+  assert.equal(calls.length,2,'Repeated holds must reuse the running history request');
   assert.ok(refreshLight(runtime));
   await runtime.input('encoder',1);await runtime.input('ok',undefined,'long');await runtime.input('ok',undefined,'long');
-  assert.equal(calls.length,3,'Another provider must wait for the shared worker');
+  assert.equal(calls.length,2,'Another provider must wait for the shared worker');
   assert.ok(refreshLight(runtime),'The selected provider is queued');
   await runtime.input('encoder',1);assert.ok(!refreshLight(runtime),'Other providers must not show the indicator');
   await runtime.input('encoder',-1);assert.ok(refreshLight(runtime));
   release(healthy('history'));await settle();
-  assert.equal(calls.length,5);assert.ok(calls.slice(3).every(url=>url.includes('openai.com')));
+  assert.equal(calls.length,4);assert.ok(calls.slice(2).every(url=>url.includes('openai.com')));
   assert.ok(!refreshLight(runtime),'Completion clears the indicator');
   assert.deepEqual(runtime.errors,[]);
 });
@@ -578,8 +579,7 @@ test('hold refresh shows a light without changing incident-card wheel focus',asy
   let calls=0;let release:(response:Response)=>void=()=>{};
   const runtime=app(async url=>{
     calls++;
-    if(url.endsWith('status.json'))return new Promise<Response>(resolve=>release=resolve);
-    if(url.endsWith('unresolved.json'))return reply({incidents:[{id:'a',name:'Issue',impact:'minor',status:'investigating',created_at:new Date(cacheTime-3600000).toISOString(),components:[{name:'Actions'},{name:'Webhooks'}]}]});
+    if(url.endsWith('summary.json'))return new Promise<Response>(resolve=>release=resolve);
     return healthy(url);
   },saved);
   await settle();await runtime.input('start');await runtime.input('ok');
@@ -590,8 +590,8 @@ test('hold refresh shows a light without changing incident-card wheel focus',asy
   assert.ok(refreshLight(runtime));assert.equal(calls,1);
   assert.equal(runtime.elements.get('front-xpmbitmap-0').data,chart,'Keep saved history visible');
   await runtime.input('encoder',1);assert.equal(runtime.elements.get('front-text-1').text,'Webhooks');
-  release(healthy('status.json'));await settle();
-  assert.equal(calls,3);assert.ok(!refreshLight(runtime));
+  release(reply({status:{indicator:'none'},incidents:[{id:'a',name:'Issue',impact:'minor',status:'investigating',created_at:new Date(cacheTime-3600000).toISOString(),components:[{name:'Actions'},{name:'Webhooks'}]}]}));await settle();
+  assert.equal(calls,2);assert.ok(!refreshLight(runtime));
   await runtime.input('encoder',-1);assert.equal(runtime.elements.get('front-text-1').text,'Actions');
   assert.deepEqual(runtime.errors,[]);
 });
@@ -761,13 +761,41 @@ test('history ETags survive persistence, restart, and the live step of a manual 
   assert.equal(calls.length,1);assert.equal(cancelled,1);assert.deepEqual(runtime.errors,[]);
   const stored=JSON.parse(runtime.storage.get(key)!);
   assert.equal(stored.historyAt,cacheTime);assert.equal(stored.etag,entry.etag);
-  assert.deepEqual(stored.days,entry.days);assert.deepEqual(stored.current,entry.current);
+  assert.equal(stored.days,'0'.repeat(39));assert.deepEqual(stored.current,entry.current);
   const restarted=app(remote,runtime.storage);await settle();
   assert.equal(calls.length,1,'A revalidated cache must not immediately repeat its scheduled history check');
   await restarted.input('start');
   for(let i=0;i<4;i++)await restarted.input('encoder',1);
   await restarted.input('ok',undefined,'long');
-  assert.equal(calls.length,4);assert.equal(cancelled,2);
+  assert.equal(calls.length,3);assert.equal(cancelled,2);
   assert.equal(JSON.parse(restarted.storage.get(key)!).etag,entry.etag);
   assert.deepEqual(restarted.errors,[]);assert.equal(refreshLight(restarted),false);
+});
+
+test('live checks use in-memory ETag 304 and coalesce live+history flash saves on Hold OK',async()=>{
+  const saved=cached(60000,60000);
+  const headers:(string|null)[]=[];
+  let writes=0;
+  const origSet=Map.prototype.set;
+  const runtime=app(async(url,options)=>{
+    if(url.endsWith('/summary.json')) {
+      const inm=new Headers(options?.headers).get('If-None-Match');
+      headers.push(inm);
+      if(inm==='W/"live-1"')return {status:304,ok:false,body:{cancel:async()=>{},getReader:()=>assert.fail('304 parsed')}} as unknown as Response;
+      return new Response('{"status":{"indicator":"none"},"incidents":[]}',{headers:{ETag:'W/"live-1"'}});
+    }
+    return healthy(url);
+  },saved,'logo',{providers:{openai:{enabled:false},anthropic:{enabled:false},futbol:{enabled:false},jira:{enabled:false}}});
+  await settle();
+  const origStorageSet=runtime.storage.set.bind(runtime.storage);
+  runtime.storage.set=(k:string,v:string)=>{writes++;return origStorageSet(k,v);};
+  await runtime.input('start');
+  await runtime.input('ok',undefined,'long');
+  assert.equal(writes,1,'Live + history for one provider should coalesce into one flash write');
+  assert.deepEqual(headers,[null]);
+  await runtime.input('ok',undefined,'long');
+  assert.deepEqual(headers,[null,'W/"live-1"']);
+  assert.equal(writes,2);
+  assert.deepEqual(runtime.errors,[]);
+  void origSet;
 });

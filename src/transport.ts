@@ -29,19 +29,33 @@ export async function conditionalFetch(url: string, etag?: string): Promise<Cond
   return { unchanged: false, response };
 }
 
+let drawWait: (() => Promise<void> | undefined) | undefined;
+
+/** Register a UI draw gate so background streams pause while a display draw is in flight. */
+export function setDrawWait(wait?: () => Promise<void> | undefined): void {
+  drawWait = wait;
+}
+
 /** Read bounded byte slices. A true callback result cancels the unused response tail. */
 export async function streamBytes(source: string | Response, push: (chunk: Uint8Array) => boolean | void, stopped: () => boolean, verifyLength = false): Promise<boolean> {
   if (typeof source === "string" && stopped()) throw new Error("Stopped");
   const response = typeof source === "string" ? await fetch(source) : source;
   if (!response.ok) { await response.body!.cancel(); throw new Error(`HTTP ${response.status}`); }
   const reader = response.body!.getReader();
-  let yieldAt = Date.now() + 16;
+  let workMs = 0;
   let received = 0;
   try {
     // Plain lists lack a document terminator; require their declared byte count.
     const length = verifyLength ? response.headers.get("content-length") : null;
     if (verifyLength && (length === null || response.headers.get("content-encoding"))) throw new Error("Missing body length");
     while (!stopped()) {
+      const pendingDraw = drawWait?.();
+      if (pendingDraw) {
+        await pendingDraw;
+        workMs = 0;
+        if (stopped()) throw new Error("Stopped");
+      }
+      const readAt = Date.now();
       const chunk = await reader.read();
       if (stopped()) throw new Error("Stopped");
       if (chunk.done) {
@@ -49,13 +63,26 @@ export async function streamBytes(source: string | Response, push: (chunk: Uint8
         if (verifyLength && received !== Number(length)) throw new IncompleteResponse("Incomplete body");
         return false;
       }
-      received += chunk.value.length;
-      for (let offset = 0; offset < chunk.value.length && !stopped(); offset += 2048) {
-        if (push(chunk.value.subarray(offset, offset + 2048))) return true;
+      // Blocking on socket I/O already returned control to the native event loop.
+      if (Date.now() - readAt >= 4) workMs = 0;
+      const value = chunk.value;
+      const len = value.length;
+      received += len;
+      for (let offset = 0; offset < len && !stopped(); offset += 2048) {
+        const activeDraw = drawWait?.();
+        if (activeDraw) {
+          await activeDraw;
+          workMs = 0;
+          if (stopped()) throw new Error("Stopped");
+        }
+        const slice = offset === 0 && len <= 2048 ? value : value.subarray(offset, offset + 2048);
+        const start = Date.now();
+        if (push(slice)) return true;
+        workMs += Date.now() - start;
         // A resolved read promise does not yield to native input events.
-        if (Date.now() >= yieldAt) {
+        if (workMs >= 16) {
           await new Promise(resolve => setTimeout(resolve, 1));
-          yieldAt = Date.now() + 16;
+          workMs = 0;
         }
       }
     }
