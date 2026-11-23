@@ -29,25 +29,58 @@ export async function conditionalFetch(url: string, etag?: string): Promise<Cond
   return { unchanged: false, response };
 }
 
+const READ_TIMEOUT_MS = 30_000;
+const MAX_VERIFIED_BYTES = 1_048_576;
 let drawWait: (() => Promise<void> | undefined) | undefined;
+let cancelActiveRead: (() => void) | undefined;
 
 /** Register a UI draw gate so background streams pause while a display draw is in flight. */
 export function setDrawWait(wait?: () => Promise<void> | undefined): void {
   drawWait = wait;
 }
 
+/** Cancel any in-flight stream read immediately (e.g., on quit). */
+export function abortActiveStream(): void {
+  cancelActiveRead?.();
+}
+
 /** Read bounded byte slices. A true callback result cancels the unused response tail. */
-export async function streamBytes(source: string | Response, push: (chunk: Uint8Array) => boolean | void, stopped: () => boolean, verifyLength = false): Promise<boolean> {
+export async function streamBytes(source: string | Response, push: (chunk: Uint8Array) => boolean | void, stopped: () => boolean, verifyLength = false, readTimeoutMs = READ_TIMEOUT_MS): Promise<boolean> {
   if (typeof source === "string" && stopped()) throw new Error("Stopped");
   const response = typeof source === "string" ? await fetch(source) : source;
   if (!response.ok) { await response.body!.cancel(); throw new Error(`HTTP ${response.status}`); }
   const reader = response.body!.getReader();
   let workMs = 0;
   let received = 0;
+  const readChunk = (): Promise<ReadableStreamReadResult<Uint8Array>> =>
+    new Promise((resolve, reject) => {
+      let settled = false;
+      const done = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (cancelActiveRead === abort) cancelActiveRead = undefined;
+        fn();
+      };
+      const abort = () => done(() => {
+        void reader.cancel().catch(() => {});
+        reject(new Error(stopped() ? "Stopped" : "Read timeout"));
+      });
+      const timer = setTimeout(abort, readTimeoutMs);
+      cancelActiveRead = abort;
+      reader.read().then(
+        chunk => done(() => resolve(chunk)),
+        error => done(() => reject(error)),
+      );
+    });
   try {
-    // Plain lists lack a document terminator; require their declared byte count.
+    // Plain lists lack a document terminator; require a valid declared byte count.
     const length = verifyLength ? response.headers.get("content-length") : null;
-    if (verifyLength && (length === null || response.headers.get("content-encoding"))) throw new Error("Missing body length");
+    if (verifyLength && (length === null || !/^\d+$/.test(length.trim()) || response.headers.get("content-encoding"))) {
+      throw new Error("Missing body length");
+    }
+    const expectedLength = verifyLength ? Number(length) : 0;
+    if (verifyLength) checkSize(expectedLength, MAX_VERIFIED_BYTES);
     while (!stopped()) {
       const pendingDraw = drawWait?.();
       if (pendingDraw) {
@@ -56,11 +89,11 @@ export async function streamBytes(source: string | Response, push: (chunk: Uint8
         if (stopped()) throw new Error("Stopped");
       }
       const readAt = Date.now();
-      const chunk = await reader.read();
+      const chunk = await readChunk();
       if (stopped()) throw new Error("Stopped");
       if (chunk.done) {
         if (chunk.value) throw new Error(String(chunk.value));
-        if (verifyLength && received !== Number(length)) throw new IncompleteResponse("Incomplete body");
+        if (verifyLength && received !== expectedLength) throw new IncompleteResponse("Incomplete body");
         return false;
       }
       // Blocking on socket I/O already returned control to the native event loop.
@@ -68,6 +101,7 @@ export async function streamBytes(source: string | Response, push: (chunk: Uint8
       const value = chunk.value;
       const len = value.length;
       received += len;
+      if (verifyLength) checkSize(received, MAX_VERIFIED_BYTES);
       for (let offset = 0; offset < len && !stopped(); offset += 2048) {
         const activeDraw = drawWait?.();
         if (activeDraw) {
@@ -90,8 +124,16 @@ export async function streamBytes(source: string | Response, push: (chunk: Uint8
   } finally { await reader.cancel(); }
 }
 
-/** Convert only retained bytes; incident update prose never needs a string. */
-export const byteText = (bytes: Uint8Array): string => String.fromCharCode.apply(null, bytes as unknown as number[]);
+/** Convert retained bytes in <=512-byte slices to cap JerryScript's apply() argument buffer. */
+export function byteText(bytes: Uint8Array): string {
+  const len = bytes.length;
+  if (len <= 512) return String.fromCharCode.apply(null, bytes as unknown as number[]);
+  let out = "";
+  for (let i = 0; i < len; i += 512) {
+    out += String.fromCharCode.apply(null, bytes.subarray(i, i + 512) as unknown as number[]);
+  }
+  return out;
+}
 
 export function stream(url: string, push: (chunk: string) => boolean | void, stopped: () => boolean, verifyLength = false): Promise<boolean> {
   return streamBytes(url, chunk => push(byteText(chunk)), stopped, verifyLength);

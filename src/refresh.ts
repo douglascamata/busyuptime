@@ -6,8 +6,9 @@ export interface RefreshSettings {
   providers?: Record<string, Intervals & { enabled?: boolean }>;
 }
 
-/** Enum values are validated by firmware; missing fields use the schema defaults. */
+/** Enum values are validated by firmware; missing or invalid fields use the schema defaults. */
 export function refreshInterval(settings: RefreshSettings, provider: string, kind: keyof typeof DEFAULT_MINUTES): number {
   const override = settings.providers?.[provider]?.[kind];
-  return Number(!override || override === "inherit" ? settings.refresh?.[kind] ?? DEFAULT_MINUTES[kind] : override) * 60_000;
+  const minutes = Number(!override || override === "inherit" ? settings.refresh?.[kind] ?? DEFAULT_MINUTES[kind] : override);
+  return (Number.isFinite(minutes) && minutes > 0 ? minutes : DEFAULT_MINUTES[kind]) * 60_000;
 }

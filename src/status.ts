@@ -107,15 +107,13 @@ export function applySummary(data: Summary, old: History | null, now: number, re
 }
 
 export function sanitizeName(value: string): string {
-  let out = value;
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);
     if (code < 0x20 || code > 0x7e) {
-      out = value.replace(/[^\x20-\x7E]/g, " ");
-      break;
+      return value.replace(/[^\x20-\x7E]+/g, " ");
     }
   }
-  return out;
+  return value;
 }
 
 export function incidentCard(service: Current["affected"][number], now: number): { name: string; duration: string } {

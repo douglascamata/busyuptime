@@ -26,20 +26,28 @@ const REAR_COLORS = "a c #808080\nb c #C0C0C0\nc c #FFFFFF";
 interface ChartCache { row: string; x: number; y: number; el: Element }
 const chartCache: [ChartCache | null, ChartCache | null] = [null, null];
 
-/** Extract compact visible daily levels without allocating an intermediate 39-element array. */
+/** Trim leading/trailing unobserved days while preserving interior gaps as transparent '.'. */
 function historyRow(history: History | null, now: number): string {
   const src = history?.days;
   if (!src) return ".";
   const offset = utcDay(now) - HISTORY_DAYS + 1 - history.firstDay;
-  let row = "";
+  let first = -1;
+  let last = -1;
   for (let i = 0; i < HISTORY_DAYS; i++) {
     const idx = offset + i;
-    if (idx >= 0 && idx < src.length) {
-      const level = src[idx];
-      if (level >= 0 && level <= 2) row += LEVEL_CHARS[level];
+    if (idx >= 0 && idx < src.length && src[idx] >= 0 && src[idx] <= 2) {
+      if (first === -1) first = i;
+      last = i;
     }
   }
-  return row || ".";
+  if (first === -1) return ".";
+  let row = "";
+  for (let i = first; i <= last; i++) {
+    const idx = offset + i;
+    const level = idx >= 0 && idx < src.length ? src[idx] : -1;
+    row += level >= 0 && level <= 2 ? LEVEL_CHARS[level] : ".";
+  }
+  return row;
 }
 
 /** Center known daily columns around x; omit days without data. */

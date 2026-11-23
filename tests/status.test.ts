@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mergeHistory, applySummary, utcDay, dailyDots, summaryLabel } from "../src/status.ts";
+import { mergeHistory, applySummary, utcDay, dailyDots, summaryLabel, sanitizeName } from "../src/status.ts";
+import { screenElements } from "../src/screens.ts";
+import { providers } from "../src/providers.ts";
+import { refreshInterval } from "../src/refresh.ts";
 
 test('freshness follows the selected live interval, with the existing 15-minute minimum',()=>{
   const current={level:0 as const,incidents:0,affected:[],checkedAt:0};
@@ -53,4 +56,15 @@ test("daily row shows the latest 39 days across month boundaries", () => {
   assert.equal(row[0], 1);
   assert.deepEqual(row.slice(1, -1), Array(37).fill(0));
   assert.equal(row[38], 2);
+});
+
+test("interior unobserved days render as transparent gaps, non-ASCII runs collapse, and invalid intervals fall back", () => {
+  const time = Date.parse("2026-11-04T12:00:00Z");
+  const history = { firstDay: utcDay(time) - 38, days: [...Array(35).fill(-1), 2, -1, -1, 0] as (-1 | 0 | 1 | 2)[] };
+  const frame = screenElements(providers[3], { level: 0, incidents: 0, checkedAt: time, affected: [] }, history, true, "ALL UP", time);
+  const frontChart = frame.find(e => e.id === "front-xpmbitmap-0")!;
+  assert.ok(frontChart.type === "xpmbitmap");
+  assert.ok(frontChart.data.includes("\nc..a\n"), "Interior unobserved days must preserve blank columns");
+  assert.equal(sanitizeName("We\u00e2\u0080\u0099re"), "We re");
+  assert.equal(refreshInterval({ refresh: { live: "0" }, providers: { github: { live: "bad" } } }, "github", "live"), 5 * 60_000);
 });

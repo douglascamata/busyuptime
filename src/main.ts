@@ -2,7 +2,7 @@ import { id as APP } from "./appmeta/manifest.json";
 import { providers, normalize, type LiveResult, type Provider } from "./providers.ts";
 import { ALL_UP, ISSUES, CHECKING, OFFLINE, DAY_MS, STALE_MS, utcDay, applySummary, touchCurrent, mergeHistory, summaryLabel, encodeDays, decodeDays, type Current, type History } from "./status.ts";
 import { screenElements } from "./screens.ts";
-import { json, setDrawWait } from "./transport.ts";
+import { abortActiveStream, json, setDrawWait } from "./transport.ts";
 import { refreshInterval, type RefreshSettings } from "./refresh.ts";
 
 interface State {
@@ -26,6 +26,7 @@ function main(): void {
   let freshnessTimer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let checking: State | undefined;
+  let checkingLive = false;
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   let drawing = false;
   let drawDone: Promise<void> | undefined;
@@ -99,54 +100,55 @@ function main(): void {
     try {
       do {
         dirty = false;
-        if (displayCleared) { previous = {}; displayCleared = false; }
-        const now = Date.now();
-        if (demo && states[0]?.current) states[0].current.checkedAt = now;
-        const att = details ? undefined : attentionAt(now);
-        const state = visibleAt(now, att);
-        const stateLabel = labelAt(state, now);
-        let page = "";
-        if (!details && stateLabel === ISSUES && att) {
-          let confirmedCount = 0;
-          let confirmedPos = 0;
-          for (let i = 0; i < att.length; i++) {
-            if (labelAt(att[i], now) === ISSUES) {
-              confirmedCount++;
-              if (att[i] === state) confirmedPos = confirmedCount;
+        try {
+          if (displayCleared) { previous = {}; displayCleared = false; }
+          const now = Date.now();
+          if (demo && states[0]?.current) states[0].current.checkedAt = now;
+          const att = details ? undefined : attentionAt(now);
+          const state = visibleAt(now, att);
+          const stateLabel = labelAt(state, now);
+          let page = "";
+          if (!details && stateLabel === ISSUES && att) {
+            let confirmedCount = 0;
+            let confirmedPos = 0;
+            for (let i = 0; i < att.length; i++) {
+              if (labelAt(att[i], now) === ISSUES) {
+                confirmedCount++;
+                if (att[i] === state) confirmedPos = confirmedCount;
+              }
             }
+            page = `${confirmedPos}/${confirmedCount}`;
           }
-          page = `${confirmedPos}/${confirmedCount}`;
-        }
-        const count = details ? (state?.current && (demo || stateLabel === ALL_UP || stateLabel === ISSUES) ? state.current.affected.length : 0) : 0;
-        if (!count) { cardIndex = 0; browsing = false; }
-        else cardIndex = ((cardIndex % count) + count) % count;
-        const elements = screenElements(
-          state?.provider, state?.current ?? null, state?.history ?? null, details, stateLabel, now,
-          demo, cardIndex, browsing, states.length, showName,
-          !demo && !!state && (state === checking || !state.due || !state.fails && !state.historyDue),
-          page,
-        );
-        const next: Record<string, string> = {};
-        const changedJson: string[] = [];
-        for (let i = 0; i < elements.length; i++) {
-          const element = elements[i];
-          const serialized = JSON.stringify(element);
-          next[element.id] = serialized;
-          if (previous[element.id] !== serialized) changedJson.push(serialized);
-        }
-        if (changedJson.length) {
-          const response = await fetch("http://localhost/api/display/draw", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: `{"application_name":${JSON.stringify(APP)},"priority":50,"elements":[${changedJson.join(",")}]}`,
-          });
-          await response.text();
-          if (!response.ok) throw new Error("Display HTTP " + response.status);
-        }
-        previous = next;
+          const count = details ? (state?.current && (demo || stateLabel === ALL_UP || stateLabel === ISSUES) ? state.current.affected.length : 0) : 0;
+          if (!count) { cardIndex = 0; browsing = false; }
+          else cardIndex = ((cardIndex % count) + count) % count;
+          const elements = screenElements(
+            state?.provider, state?.current ?? null, state?.history ?? null, details, stateLabel, now,
+            demo, cardIndex, browsing, states.length, showName,
+            !demo && !!state && (state === checking || !state.due || !state.fails && !state.historyDue),
+            page,
+          );
+          const next: Record<string, string> = {};
+          const changedJson: string[] = [];
+          for (let i = 0; i < elements.length; i++) {
+            const element = elements[i];
+            const serialized = JSON.stringify(element);
+            next[element.id] = serialized;
+            if (previous[element.id] !== serialized) changedJson.push(serialized);
+          }
+          if (changedJson.length) {
+            const response = await fetch("http://localhost/api/display/draw", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: `{"application_name":${JSON.stringify(APP)},"priority":50,"elements":[${changedJson.join(",")}]}`,
+            });
+            await response.text();
+            if (!response.ok) throw new Error("Display HTTP " + response.status);
+          }
+          previous = next;
+        } catch (error) { report(error); }
       } while (dirty && !stopped);
-    } catch (error) { report(error); }
-    finally {
+    } finally {
       drawing = false;
       const done = finishDraw;
       finishDraw = undefined;
@@ -174,7 +176,10 @@ function main(): void {
   async function poll(force = false): Promise<void> {
     if (demo || stopped) return;
     if (force) (details ? [states[selected]] : states).forEach(state => {
-      if (state === checking) return;
+      if (state === checking) {
+        if (details && checkingLive && state.provider.history) state.historyDue = 0;
+        return;
+      }
       state.due = 0;
       if (details && state.provider.history) state.historyDue = 0;
     });
@@ -185,10 +190,13 @@ function main(): void {
       while (!stopped) {
         const now = Date.now();
         const live = details && states[selected].due <= now ? states[selected] : states.find(s => s.due <= now);
-        const state = live ?? states.find(s => !s.fails && s.historyDue <= now);
+        const state = live
+          ?? (details && !states[selected].fails && states[selected].historyDue <= now ? states[selected] : undefined)
+          ?? states.find(s => !s.fails && s.historyDue <= now);
         if (!state) break;
         if (unsaved && unsaved !== state) { save(unsaved); unsaved = undefined; }
         checking = state;
+        checkingLive = !!live;
         void draw();
         const provider = state.provider;
         if (!live) state.historyDue = now + state.historyMs;
@@ -234,6 +242,7 @@ function main(): void {
     } finally {
       if (unsaved) { save(unsaved); unsaved = undefined; }
       checking = undefined;
+      checkingLive = false;
     }
     void draw();
     if (!stopped) {
@@ -286,6 +295,7 @@ function main(): void {
       if (details) { details = false; void draw(); return; }
       stopped = true;
       setDrawWait(undefined);
+      abortActiveStream();
       if (freshnessTimer !== undefined) { clearTimeout(freshnessTimer); freshnessTimer = undefined; }
       if (pollTimer !== undefined) { clearTimeout(pollTimer); pollTimer = undefined; }
       if (cardTimer !== undefined) { clearTimeout(cardTimer); cardTimer = undefined; }
@@ -295,12 +305,25 @@ function main(): void {
   void draw().then(async () => {
     let settings: RefreshSettings = {};
     try {
-      settings = (await json("http://localhost/api/apps/settings?app_id=" + APP, 1024, () => stopped)).values;
+      settings = (await json("http://localhost/api/apps/settings?app_id=" + APP, 4096, () => stopped)).values;
     } catch (error) { if (!stopped) report(error); }
     showName = settings.provider_display === "name";
     if (stopped) return;
     const replay = localStorage.getItem("demo-v1");
-    states = providers.filter(provider => replay || settings.providers?.[provider.id]?.enabled !== false).map(provider => {
+    let sample: { provider: string; at: number; summary: NonNullable<LiveResult["summary"]> } | null = null;
+    if (replay) {
+      localStorage.removeItem("demo-v1");
+      try {
+        const parsed = JSON.parse(replay) as { provider?: unknown; at?: unknown; summary?: unknown };
+        if (typeof parsed?.provider === "string" && typeof parsed.at === "number" && parsed.summary && providers.some(p => p.id === parsed.provider)) {
+          sample = parsed as { provider: string; at: number; summary: NonNullable<LiveResult["summary"]> };
+        } else {
+          report(new Error("Invalid demo replay"));
+        }
+      } catch (error) { report(error); }
+    }
+    const loadNow = Date.now();
+    const loadState = (provider: Provider): State => {
       const key = (provider.id === "github" ? "" : provider.id + "-") + "history-v1";
       let raw: (Omit<History, "days"> & { days?: unknown; current?: Current; historyAt?: number }) | null = null;
       try { raw = JSON.parse(localStorage.getItem(key) ?? "null"); }
@@ -313,18 +336,21 @@ function main(): void {
       const liveMs = refreshInterval(settings, provider.id, "live");
       const historyMs = refreshInterval(settings, provider.id, "history");
       return { provider, key, current, history, historyAt, fails: 0,
-        liveMs, historyMs, due: current ? current.checkedAt + liveMs : 0,
-        historyDue: provider.history ? historyAt + historyMs : Infinity };
-    });
-    if (replay) {
-      localStorage.removeItem("demo-v1");
+        liveMs, historyMs,
+        due: current ? Math.min(current.checkedAt + liveMs, loadNow + liveMs) : 0,
+        historyDue: provider.history ? Math.min(historyAt + historyMs, loadNow + historyMs) : Infinity };
+    };
+    if (sample) {
       try {
-        const sample = JSON.parse(replay) as { provider: string; at: number; summary: NonNullable<LiveResult["summary"]> };
-        const state = states.find(s => s.provider.id === sample.provider)!;
-        state.current = applySummary(normalize(state.provider, sample.summary), state.history, sample.at, true).current;
+        const provider = providers.find(p => p.id === sample!.provider)!;
+        const state = loadState(provider);
+        state.current = applySummary(normalize(provider, sample.summary), state.history, sample.at, true).current;
         states = [state];
         demo = true;
       } catch (error) { report(error); }
+    }
+    if (!demo) {
+      states = providers.filter(provider => settings.providers?.[provider.id]?.enabled !== false).map(loadState);
     }
     details = demo;
     emptyLabel = "OFF";

@@ -156,3 +156,28 @@ test('streamBytes pauses chunk processing while a display draw is in flight', as
     globalThis.fetch = original;
   }
 });
+
+test('streamBytes times out stalled reads, cancels the reader, and rejects malformed or oversized Content-Length', async () => {
+  const original = globalThis.fetch;
+  let cancelled = false;
+  globalThis.fetch = async () => ({
+    ok: true,
+    headers: new Headers(),
+    body: {
+      getReader: () => ({
+        read: () => new Promise(() => {}),
+        cancel: async () => { cancelled = true; },
+      }),
+    },
+  }) as unknown as Response;
+  try {
+    await assert.rejects(streamBytes('https://status.example.test/stall', () => {}, () => false, false, 20), /Read timeout/);
+    assert.equal(cancelled, true);
+
+    globalThis.fetch = async () => new Response('', { headers: { 'content-length': '' } });
+    await assert.rejects(streamBytes('https://status.example.test/empty', () => {}, () => false, true), /Missing body length/);
+
+    globalThis.fetch = async () => new Response('x', { headers: { 'content-length': '2000000' } });
+    await assert.rejects(streamBytes('https://status.example.test/huge', () => {}, () => false, true), /memory budget/);
+  } finally { globalThis.fetch = original; }
+});

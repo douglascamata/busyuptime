@@ -284,3 +284,40 @@ test('SummaryStream parses status and incidents in any key order across every ch
   truncated.push(new TextEncoder().encode('{"incidents":[],"status":{"indicator":"none"}'));
   assert.throws(() => truncated.finish(), /Incomplete summary/);
 });
+
+test('IncidentStream and SummaryStream accept null values for discarded fields', () => {
+  const incRaw = '{"incidents":[{"id":"a","incident_updates":null,"components":null,"name":"Test"}]}';
+  for (const components of [true, false]) {
+    for (const size of [1, 7, incRaw.length]) {
+      const items: any[] = [];
+      const parser = new IncidentStream(item => items.push(item), components);
+      for (let i = 0; i < incRaw.length; i += size) parser.push(new TextEncoder().encode(incRaw.slice(i, i + size)));
+      parser.finish();
+      assert.equal(items.length, 1);
+      assert.equal(items[0].incident_updates, null);
+    }
+  }
+  const sumRaw = '{"page":null,"components":null,"incidents":[{"id":"a","incident_updates":null}],"scheduled_maintenances":null,"status":{"indicator":"none"}}';
+  const sumItems: any[] = [];
+  const sum = new SummaryStream(item => sumItems.push(item));
+  for (let i = 0; i < sumRaw.length; i += 5) sum.push(new TextEncoder().encode(sumRaw.slice(i, i + 5)));
+  assert.deepEqual(sum.finish(), { indicator: 'none' });
+  assert.equal(sumItems.length, 1);
+});
+
+test('OpenAI does not immediately retry a complete Atom feed missing an active entry', async () => {
+  const original = globalThis.fetch;
+  let atomCalls = 0;
+  const incident = { id: 'missing-id', name: 'Issue', status: 'investigating', impact: 'minor', created_at: '2026-11-04T12:00:00Z' };
+  globalThis.fetch = async input => {
+    const path = new URL(String(input)).pathname;
+    if (path.endsWith('status.json')) return chunks('{"status":{"indicator":"minor"}}');
+    if (path.endsWith('incidents.json')) return chunks(JSON.stringify({ incidents: [incident] }));
+    atomCalls++;
+    return chunks('<feed><entry><id>https://status.openai.com/incidents/other</id><summary><li>API (Operational)</li></summary></entry></feed>');
+  };
+  try {
+    await assert.rejects(providers[1].read(providers[1].base, now, () => false), /Missing active entry/);
+    assert.equal(atomCalls, 1, 'A complete </feed> without the entry must not trigger immediate retries');
+  } finally { globalThis.fetch = original; }
+});

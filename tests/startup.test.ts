@@ -23,7 +23,7 @@ function app(remote:(url:string,options?:RequestInit)=>Promise<Response>, saved 
   class Clock extends Date {static now(){return now;}}
   runInNewContext(code,{
     Date:Clock,console:{error:(e:unknown)=>errors.push(e)},
-    localStorage:{getItem:(k:string)=>{reads.push(k);return storage.get(k)??null;},setItem:(k:string,v:string)=>storage.set(k,v)},
+    localStorage:{getItem:(k:string)=>{reads.push(k);return storage.get(k)??null;},setItem:(k:string,v:string)=>storage.set(k,v),removeItem:(k:string)=>storage.delete(k)},
     listen:(_type:string,cb:typeof listener)=>{listener=cb;return()=>{detached=true;};},
     setTimeout:(callback:()=>void,ms:number)=>{timers.set(++timerId,{callback,ms});return timerId;},
     setInterval:(callback:()=>void,ms:number)=>{timers.set(++timerId,{callback,ms,interval:true});return timerId;},
@@ -798,4 +798,46 @@ test('live checks use in-memory ETag 304 and coalesce live+history flash saves o
   assert.equal(writes,2);
   assert.deepEqual(runtime.errors,[]);
   void origSet;
+});
+
+test('Hold OK during live check still queues history, selected history runs first, and defensive startup guards hold',async()=>{
+  // 1. Holding OK while the selected provider's live check is running must still run its history next,
+  //    and selected provider history must precede other due background histories.
+  const saved=cached(60000,60000);
+  const gh=JSON.parse(saved.get('history-v1')!); gh.historyAt=cacheTime-2*3600000; saved.set('history-v1',JSON.stringify(gh));
+  const jira=JSON.parse(saved.get('jira-history-v1')!); jira.current.checkedAt=cacheTime-10*60000; saved.set('jira-history-v1',JSON.stringify(jira));
+  const calls:string[]=[];
+  let releaseJiraLive:(r:Response)=>void=()=>{};
+  const runtime=app(async url=>{
+    calls.push(url);
+    if(url.includes('jira')&&url.endsWith('summary.json'))return new Promise<Response>(resolve=>{releaseJiraLive=resolve;});
+    return healthy(url);
+  },saved,'logo',{providers:{openai:{enabled:false},anthropic:{enabled:false},futbol:{enabled:false}}});
+  await settle();
+  assert.deepEqual(calls,['https://jira-software.status.atlassian.com/api/v2/summary.json']);
+  await runtime.input('start');
+  await runtime.input('encoder',1); // select Jira while its live check is in flight
+  await runtime.input('ok',undefined,'long');
+  releaseJiraLive(reply({status:{indicator:'none'},incidents:[]}));
+  await settle();
+  assert.deepEqual(calls,[
+    'https://jira-software.status.atlassian.com/api/v2/summary.json',
+    'https://jira-software.status.atlassian.com/api/v2/incidents.json',
+    'https://www.githubstatus.com/api/v2/incidents.json',
+  ],'Jira history must run right after Jira live and ahead of GitHub background history');
+  assert.deepEqual(runtime.errors,[]);
+
+  // 2. Corrupt demo-v1 must not enable disabled providers, and future checkedAt must be clamped to liveMs.
+  const skewed=cached(60000,60000);
+  const future=JSON.parse(skewed.get('history-v1')!);
+  future.current.checkedAt=cacheTime+24*3600000;
+  skewed.set('history-v1',JSON.stringify(future));
+  skewed.set('demo-v1','{"provider":"unknown","at":0,"summary":{}}');
+  const calls2:string[]=[];
+  const runtime2=app(async url=>{calls2.push(url);return healthy(url);},skewed,'logo',{
+    providers:{openai:{enabled:false},anthropic:{enabled:false},futbol:{enabled:false},jira:{enabled:false}},
+  });
+  await settle();
+  assert.ok(runtime2.text().includes('1 enabled'),'Corrupt demo-v1 must keep disabled providers excluded');
+  assert.ok([...runtime2.timers.values()].some(t=>t.ms===5*60000),'Future checkedAt must clamp poll due to liveMs');
 });
