@@ -20,8 +20,9 @@ dist
 __pycache__/
 *.py[cod]
 
-# Local agent artifacts
-/.agents/
+# Local agent artifacts (keep shared workspace skills tracked)
+/.agents/*
+!/.agents/skills/
 
 # Rebuilt by the icon workshop
 /design-ui/editor.html
