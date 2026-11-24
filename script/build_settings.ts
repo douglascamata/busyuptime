@@ -37,6 +37,12 @@ const schema = {
           enabled: { type: 'boolean', label: 'Enabled', default: true, description: 'Reopen Uptime to apply.' },
           ...(provider.read ? { live: interval('live', true) } : {}),
           ...(provider.history ? { history: interval('history', true) } : {}),
+          ...(provider.id === 'aws' ? {
+            ignore_middle_east: {
+              type: 'boolean', label: 'Ignore Middle East', default: true,
+              description: 'Ignore Bahrain and UAE incidents. Reopen Uptime to apply.',
+            },
+          } : {}),
         },
       }])),
     },

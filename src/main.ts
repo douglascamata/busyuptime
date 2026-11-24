@@ -3,12 +3,12 @@ import { providers, normalize, type LiveResult, type Provider } from "./provider
 import { ALL_UP, ISSUES, CHECKING, OFFLINE, DAY_MS, STALE_MS, utcDay, applySummary, touchCurrent, mergeHistory, summaryLabel, encodeDays, decodeDays, type Current, type History } from "./status.ts";
 import { screenElements } from "./screens.ts";
 import { abortActiveStream, json, setDrawWait } from "./transport.ts";
-import { refreshInterval, type RefreshSettings } from "./refresh.ts";
+import { refreshInterval, type ProviderSettings, type RefreshSettings } from "./refresh.ts";
 
 interface State {
   provider: Provider; key: string; current: Current | null; history: History | null;
   fails: number; due: number; historyAt: number; historyDue: number;
-  liveMs: number; historyMs: number; liveEtag?: string;
+  liveMs: number; historyMs: number; liveEtag?: string; options?: ProviderSettings; cfg?: string;
 }
 const report = (error: unknown) => console.error(`${APP}: ${String(error)}`);
 
@@ -172,6 +172,7 @@ function main(): void {
       ...(history ? { firstDay: history.firstDay, days: encodeDays(history.days), ...(history.etag ? { etag: history.etag } : {}) } : {}),
       current: state.current,
       historyAt: state.historyAt,
+      ...(state.cfg ? { cfg: state.cfg } : {}),
     }));
   }
 
@@ -206,10 +207,12 @@ function main(): void {
         try {
           let data: LiveResult;
           if (live) {
-            const sendEtag = state.current && (provider.history || !state.current.affected.length) ? state.liveEtag : undefined;
-            data = await provider.read(provider.base, now, () => stopped, sendEtag, state.history);
+            const sendEtag = state.current && (provider.history || !state.current.affected.length)
+              ? (state.liveEtag ?? (!provider.history ? state.history?.etag : undefined))
+              : undefined;
+            data = await provider.read(provider.base, now, () => stopped, sendEtag, state.history, state.options);
           } else {
-            data = { history: await provider.history!(provider.base, now, () => stopped, state.history) };
+            data = { history: await provider.history!(provider.base, now, () => stopped, state.history, state.options) };
           }
           if (stopped) break;
           const checkedAt = Date.now();
@@ -328,9 +331,12 @@ function main(): void {
     const loadNow = Date.now();
     const loadState = (provider: Provider): State => {
       const key = (provider.id === "github" ? "" : provider.id + "-") + "history-v1";
-      let raw: (Omit<History, "days"> & { days?: unknown; current?: Current; historyAt?: number }) | null = null;
+      const options = settings.providers?.[provider.id];
+      const cfg = provider.id === "aws" && options?.ignore_middle_east !== false ? "no-me" : undefined;
+      let raw: (Omit<History, "days"> & { days?: unknown; current?: Current; historyAt?: number; cfg?: string }) | null = null;
       try { raw = JSON.parse(localStorage.getItem(key) ?? "null"); }
       catch (error) { report(error); }
+      if (raw && raw.cfg !== cfg) raw = null;
       const current = raw?.current ?? null;
       const historyAt = raw?.historyAt ?? 0;
       const history: History | null = raw && typeof raw.firstDay === "number"
@@ -339,7 +345,7 @@ function main(): void {
       const liveMs = refreshInterval(settings, provider.id, "live");
       const historyMs = refreshInterval(settings, provider.id, "history");
       return { provider, key, current, history, historyAt, fails: 0,
-        liveMs, historyMs,
+        liveMs, historyMs, options, cfg,
         due: current ? Math.min(current.checkedAt + liveMs, loadNow + liveMs) : 0,
         historyDue: provider.history ? Math.min(historyAt + historyMs, loadNow + historyMs) : Infinity };
     };

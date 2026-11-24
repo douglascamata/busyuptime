@@ -48,6 +48,18 @@ See [Futbol's layout](ux.md#futbol) for its count header.
 
 The 16×16 football uses white and dim white pixels in `src/images/futbol.png`. Futbol is enabled by default and inherits the global live-check interval.
 
+## AWS
+
+AWS uses `src/aws.ts` with separate live and independent history jobs. Live checks stream `https://health.aws.amazon.com/public/currentevents` directly in raw UTF-16BE bytes via native `indexOf('"')` (with UTF-8/UTF-16LE fallback), decoding only the small kept scalar fields and skipping `event_log`/`impacted_services` without decoding prose. Independent history streams `https://health.aws.amazon.com/public/events` on the history schedule, scanning `metadata` directly in raw UTF-16BE bytes via native `indexOf(':')` to extract AWS status codes (`0`–`3`). The **Ignore Middle East** setting under `Providers → AWS` (enabled by default) ignores Bahrain (`me-south-1`) and UAE (`me-central-1`) incidents in both live and history views; changing it invalidates the cached AWS snapshot on next launch.
+
+## Azure
+
+Azure uses `src/azure.ts`. Live checks stream the official RSS 2.0 feed at `https://azure.status.microsoft/en-us/status/feed/`, extracting active `<item>` entries and excluding mitigated/resolved items. Independent history streams the Post-Incident Review fragment at `https://azure.status.microsoft/en-us/statushistoryapi/` on the history schedule, scanning raw bytes with native `indexOf('h')` so unused PIR prose is never decoded to JS strings, and verifies the trailing `wa-historyResult-count` sentinel against parsed entries.
+
+## GCP
+
+GCP uses `src/gcp.ts` to stream `https://status.cloud.google.com/incidents.json` on the live schedule. It discards `updates` and `most_recent_update` prose, skips `affected_products` on resolved history, extracts up to six `affected_products` titles on active incidents, and persists `Last-Modified` (`If-Modified-Since`) in `history.etag` so unchanged same-day polls — including across restarts — return `304 Not Modified`.
+
 ## Add a provider
 
 Add a definition in `src/providers.ts`: stable ID, full name, status-page URL, data adapter, optional history adapter, and component aliases (`aliases`). Add its 16×16 logo as `src/images/<id>.png`; screens use the provider ID for its asset name. Common Statuspage providers reuse `src/statuspage.ts`. A new feed format gets its own adapter and returns the same `Summary` and `History` types.
@@ -65,3 +77,6 @@ See [development](development.md) for generated settings and artwork rules.
 - [Anthropic Status](https://status.claude.com/)
 - [Jira Status API](https://jira-software.status.atlassian.com/api)
 - [Hay ahora futbol combined IP list](https://hayahora.futbol/estado/blocked-any.txt)
+- [AWS Health Dashboard current events](https://health.aws.amazon.com/public/currentevents) and [history events](https://health.aws.amazon.com/public/events)
+- [Azure Status RSS feed](https://azure.status.microsoft/en-us/status/feed/) and [Azure Status history](https://azure.status.microsoft/en-us/statushistoryapi/)
+- [Google Cloud Service Health incidents](https://status.cloud.google.com/incidents.json)

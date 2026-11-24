@@ -48,6 +48,9 @@ test('compiled app handles navigation, failure, backoff, and quit without blanki
       if (url.endsWith('.txt')) return new Response('',{headers:{'content-length':'0'}});
       if (url.endsWith('/summary.json')) return new Response('{"status":{"indicator":"none"},"incidents":[]}');
       if (url.endsWith('/status.json')) return new Response('{"status":{"indicator":"none"}}');
+      if (url.endsWith('/public/currentevents') || url.endsWith('/public/events') || url.includes('cloud.google.com')) return new Response('[]');
+      if (url.endsWith('/status/feed/')) return new Response('<rss><channel></channel></rss>');
+      if (url.endsWith('/statushistoryapi/')) return new Response('<input type="hidden" class="wa-historyResult-count" value="0" />');
       return new Response(feed);
     },
   };
@@ -72,7 +75,7 @@ test('compiled app handles navigation, failure, backoff, and quit without blanki
   assert.equal(detached,true);
   assert.equal(timers.size,0,'No timers can outlive quit');
   assert.ok(errors.some(error=>error.includes('DNS timeout')));
-  assert.equal(errors.length,5,'No display error may be hidden by the app');
+  assert.equal(errors.length,8,'No display error may be hidden by the app');
   assert.ok(requests.some(url=>url.endsWith('/incidents.json')));
 });
 
@@ -109,6 +112,9 @@ test('demo cards support auto advance, wheel focus, both exit buttons, and clean
       if (url.endsWith('.txt')) return new Response('',{headers:{'content-length':'0'}});
       if(url.endsWith('/summary.json'))return new Response('{"status":{"indicator":"none"},"incidents":[]}');
       if(url.endsWith('/status.json'))return new Response('{"status":{"indicator":"none"}}');
+      if(url.endsWith('/public/currentevents') || url.endsWith('/public/events') || url.includes('cloud.google.com')) return new Response('[]');
+      if(url.endsWith('/status/feed/')) return new Response('<rss><channel></channel></rss>');
+      if(url.endsWith('/statushistoryapi/')) return new Response('<input type="hidden" class="wa-historyResult-count" value="0" />');
       return new Response('{"incidents":[]}');
     },
   };

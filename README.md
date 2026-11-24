@@ -1,6 +1,6 @@
 # Uptime
 
-A native BUSY Bar app that monitors **GitHub, OpenAI, Anthropic, Hay ahora futbol, and Jira**.
+A native BUSY Bar app that monitors **GitHub, OpenAI, Anthropic, Hay ahora futbol, Jira, AWS, Azure, and GCP**.
 It shows live status and daily incident history. It runs on the bar itself.
 Your Mac is needed only to build and install it.
 
@@ -63,7 +63,8 @@ Open **Setup** in Uptime's launcher:
 - **Providers → provider → Enabled**: turn a provider on or off. Saved history stays on the bar.
 - **Global refresh → Live / History**: defaults are 5 minutes and 1 hour.
 - **Providers → provider → Live / History**: override an interval or choose Inherit.
-  OpenAI and Futbol have only a Live control.
+  OpenAI, Futbol, and GCP have only a Live control.
+- **Providers → AWS → Ignore Middle East**: on by default; ignores Bahrain and UAE regional incidents.
 
 Reopen Uptime to apply changes. If all providers are disabled, Back returns to the launcher.
 

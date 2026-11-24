@@ -48,7 +48,7 @@ function app(remote:(url:string,options?:RequestInit)=>Promise<Response>, saved 
   };
 }
 const reply=(data:unknown)=>new Response(JSON.stringify(data));
-const healthy=(url:string)=>url.endsWith('.txt')?new Response('',{headers:{'content-length':'0'}}):reply(url.endsWith('summary.json')?{status:{indicator:'none'},incidents:[]}:url.endsWith('status.json')?{status:{indicator:'none'}}:{incidents:[]});
+const healthy=(url:string)=>url.endsWith('.txt')?new Response('',{headers:{'content-length':'0'}}):url.endsWith('/public/currentevents')||url.endsWith('/public/events')||url.includes('cloud.google.com')?reply([]):url.endsWith('/status/feed/')?new Response('<rss><channel></channel></rss>'):url.endsWith('/statushistoryapi/')?new Response('<input type="hidden" class="wa-historyResult-count" value="0" />'):reply(url.endsWith('summary.json')?{status:{indicator:'none'},incidents:[]}:url.endsWith('status.json')?{status:{indicator:'none'}}:{incidents:[]});
 
 test('startup remains interactive, checks current status first, and isolates provider failures', async()=>{
   const releases:((r:Response)=>void)[]=[];
@@ -119,9 +119,12 @@ test('summary rotates affected providers and detail wheel switches providers or 
   assert.equal(runtime.elements.get('front-text-1').text,'ALL UP');
   await runtime.input('encoder',1);assert.equal(runtime.elements.get('front-animation-0').path,'animations/futbol-1.anim');
   await runtime.input('encoder',1);assert.equal(runtime.elements.get('front-animation-0').path,'animations/jira-1.anim');
+  await runtime.input('encoder',1);assert.equal(runtime.elements.get('front-animation-0').path,'animations/aws-1.anim');
+  await runtime.input('encoder',1);assert.equal(runtime.elements.get('front-animation-0').path,'animations/azure-1.anim');
+  await runtime.input('encoder',1);assert.equal(runtime.elements.get('front-animation-0').path,'animations/gcp-1.anim');
   await runtime.input('encoder',1);assert.equal(runtime.elements.get('front-animation-0').path,'animations/github-1.anim');
   assert.equal(runtime.elements.get('front-text-1').text,'Actions');
-  assert.equal(runtime.storage.size,5);assert.deepEqual(runtime.errors,[]);
+  assert.equal(runtime.storage.size,8);assert.deepEqual(runtime.errors,[]);
 });
 
 test('quit during startup cancels the pending response and never starts the next provider', async()=>{
@@ -136,10 +139,12 @@ test('quit during startup cancels the pending response and never starts the next
 });
 
 const cacheTime=Date.parse('2026-11-04T20:00:00Z');
+const ALL_IDS=['github','openai','anthropic','futbol','jira','aws','azure','gcp'];
 function cached(age:number, historyAge:number) {
-  return new Map(['','openai-','anthropic-','futbol-','jira-'].map(prefix=>[prefix+'history-v1',JSON.stringify({
+  return new Map(['','openai-','anthropic-','futbol-','jira-','aws-','azure-','gcp-'].map(prefix=>[prefix+'history-v1',JSON.stringify({
     firstDay:Math.floor(cacheTime/86400000)-38,days:Array(39).fill(0),
     current:{level:0,incidents:0,affected:[],checkedAt:cacheTime-age},historyAt:cacheTime-historyAge,
+    ...(prefix==='aws-'?{cfg:'no-me'}:{}),
   })]));
 }
 
@@ -150,7 +155,7 @@ test('warm startup uses fresh snapshots without network; wheel reads cached hist
   assert.equal(runtime.elements.get('front-animation-0').path,'animations/openai-1.anim');
   assert.ok(runtime.elements.get('front-xpmbitmap-0').data.includes('a'.repeat(39)));
   assert.deepEqual(runtime.errors,[]);
-  assert.equal(runtime.storage.size,5);
+  assert.equal(runtime.storage.size,8);
 });
 
 test('expired snapshots show stale immediately; live refresh preserves the persisted history age',async()=>{
@@ -177,11 +182,11 @@ test('history failure backs off and does not block cached navigation or overwrit
   const calls:string[]=[];
   const runtime=app(async url=>{calls.push(url);throw new Error('History unavailable');},storage);
   await settle();assert.ok(runtime.text().includes('ALL UP'));
-  assert.equal(calls.length,3); // OpenAI supplies history with its live result.
+  assert.equal(calls.length,5); // GitHub, Anthropic, Jira, AWS, Azure have independent history jobs.
   assert.deepEqual([...runtime.storage],[...storage]);
   await runtime.input('start');await runtime.input('encoder',1);await runtime.input('encoder',1);
   assert.equal(runtime.elements.get('front-animation-0').path,'animations/anthropic-1.anim');
-  assert.equal(calls.length,3,'Navigation must not trigger history retries');
+  assert.equal(calls.length,5,'Navigation must not trigger history retries');
 });
 
 test('saved display choice controls the front panel without resetting native scrolling on idle redraws',async()=>{
@@ -232,14 +237,18 @@ test('refresh settings expose only independent jobs and provider overrides defau
   assert.equal(global.live.default,'5');assert.equal(global.history.default,'60');
   assert.equal(global.live.label,'Live');assert.equal(global.history.label,'History');
   const providers=schema.fields.providers.fields;
-  for(const id of ['openai','futbol']) assert.deepEqual(Object.keys(providers[id].fields),['enabled','live']);
-  for(const id of ['github','anthropic','jira']) assert.deepEqual(Object.keys(providers[id].fields),['enabled','live','history']);
+  for(const id of ['openai','futbol','gcp']) assert.deepEqual(Object.keys(providers[id].fields),['enabled','live']);
+  for(const id of ['github','anthropic','jira','azure']) assert.deepEqual(Object.keys(providers[id].fields),['enabled','live','history']);
+  assert.deepEqual(Object.keys(providers.aws.fields),['enabled','live','history','ignore_middle_east']);
+  assert.equal(providers.aws.fields.ignore_middle_east.type,'boolean');
+  assert.equal(providers.aws.fields.ignore_middle_east.default,true);
+  assert.equal(providers.aws.fields.ignore_middle_east.label,'Ignore Middle East');
   for(const provider of Object.values(providers) as any[]) {
     assert.equal(provider.fields.enabled.type,'boolean');assert.equal(provider.fields.enabled.default,true);
     assert.equal(provider.fields.enabled.label,'Enabled');
     assert.equal(provider.fields.live.label,'Live');
     if(provider.fields.history) assert.equal(provider.fields.history.label,'History');
-    for(const [key,field] of Object.entries(provider.fields) as [string,any][]) if(key!=='enabled') assert.equal(field.default,'inherit');
+    for(const [key,field] of Object.entries(provider.fields) as [string,any][]) if(key!=='enabled'&&key!=='ignore_middle_east') assert.equal(field.default,'inherit');
   }
 });
 
@@ -398,7 +407,7 @@ test('disabled providers are excluded from cache loading, polling, summary, and 
   const runtime=app(async url=>{
     calls.push(url);return healthy(url);
   },saved,'name',{providers:{openai:{enabled:false}}});
-  await settle();assert.ok(runtime.text().includes('ALL UP'));assert.ok(runtime.text().includes('4 enabled'));
+  await settle();assert.ok(runtime.text().includes('ALL UP'));assert.ok(runtime.text().includes('7 enabled'));
   assert.ok(!runtime.reads.includes('openai-history-v1'));
   await runtime.input('start');
   assert.equal(runtime.elements.get('front-animation-0').path,'animations/github-1.anim');
@@ -409,9 +418,15 @@ test('disabled providers are excluded from cache loading, polling, summary, and 
   await runtime.input('encoder',1);
   assert.equal(runtime.elements.get('front-animation-0').path,'animations/jira-1.anim');
   await runtime.input('encoder',1);
+  assert.equal(runtime.elements.get('front-animation-0').path,'animations/aws-1.anim');
+  await runtime.input('encoder',1);
+  assert.equal(runtime.elements.get('front-animation-0').path,'animations/azure-1.anim');
+  await runtime.input('encoder',1);
+  assert.equal(runtime.elements.get('front-animation-0').path,'animations/gcp-1.anim');
+  await runtime.input('encoder',1);
   assert.equal(runtime.elements.get('front-animation-0').path,'animations/github-1.anim');
   await runtime.input('back');await runtime.input('ok');
-  assert.equal(calls.length,4);assert.ok(calls.every(url=>!url.includes('openai.com')));
+  assert.equal(calls.length,7);assert.ok(calls.every(url=>!url.includes('openai.com')));
   assert.equal(runtime.storage.get('openai-history-v1'),saved.get('openai-history-v1'));
   assert.deepEqual(runtime.errors,[]);
 });
@@ -423,7 +438,7 @@ test('all providers disabled makes a stable OFF screen with no fetches or timers
   const runtime=app(async()=>{requests++;throw new Error('Disabled provider fetched');},saved,settings);
   await settle();await runtime.input('ok');await runtime.input('start');await runtime.input('encoder',1);
   assert.equal(requests,0,'Input must not bypass settings loading');
-  release(reply({version:1,values:{providers:Object.fromEntries(['github','openai','anthropic','futbol','jira'].map(id=>[id,{enabled:false}]))}}));
+  release(reply({version:1,values:{providers:Object.fromEntries(ALL_IDS.map(id=>[id,{enabled:false}]))}}));
   await settle();
   assert.ok(runtime.text().includes('OFF'));assert.ok(runtime.text().includes('Enable in Setup'));
   assert.ok(!runtime.text().includes('ALL UP'));assert.equal(runtime.elements.size,18);
@@ -437,7 +452,7 @@ test('all providers disabled makes a stable OFF screen with no fetches or timers
 
 test('one enabled provider wraps to itself and can be re-enabled with its saved history',async()=>{
   const saved=cached(60000,60000);
-  const onlyOpenAI={providers:{github:{enabled:false},openai:{enabled:true},anthropic:{enabled:false},futbol:{enabled:false},jira:{enabled:false}}};
+  const onlyOpenAI={providers:Object.fromEntries(ALL_IDS.map(id=>[id,{enabled:id==='openai'}]))};
   const runtime=app(async()=>{throw new Error('Fresh cache should not fetch');},saved,'name',onlyOpenAI);
   await settle();assert.ok(runtime.text().includes('1 enabled'));
   assert.deepEqual(runtime.reads.filter(key=>key.endsWith('history-v1')),['openai-history-v1']);
@@ -445,7 +460,7 @@ test('one enabled provider wraps to itself and can be re-enabled with its saved 
   assert.equal(runtime.elements.get('front-animation-0').path,'animations/openai-1.anim');
   await runtime.input('back');await runtime.input('back');await runtime.fire(0);
   const restarted=app(async()=>{throw new Error('Fresh cache should not fetch');},runtime.storage,'name');
-  await settle();assert.ok(restarted.text().includes('5 enabled'));
+  await settle();assert.ok(restarted.text().includes('8 enabled'));
   await restarted.input('start');assert.equal(restarted.elements.get('front-animation-0').path,'animations/github-1.anim');
   assert.ok(restarted.elements.get('front-xpmbitmap-0').data.includes('a'.repeat(39)));
   assert.deepEqual(runtime.errors,[]);assert.deepEqual(restarted.errors,[]);
@@ -481,7 +496,7 @@ test('football is enabled by default, retries a short body once, and keeps its c
   assert.equal(runtime.elements.get('front-image-0').path,'images/jira.png','OK must not enter card browsing without incident times');
   await runtime.input('back');await runtime.input('back');await runtime.fire(0);
   const disabled=app(async()=>{throw new Error('Disabled provider fetched');},runtime.storage,'logo',{providers:{futbol:{enabled:false}}});
-  await settle();assert.ok(disabled.text().includes('ALL UP'));assert.ok(disabled.text().includes('4 enabled'));
+  await settle();assert.ok(disabled.text().includes('ALL UP'));assert.ok(disabled.text().includes('7 enabled'));
   assert.ok(!disabled.reads.includes('futbol-history-v1'));
   assert.equal(disabled.storage.get('futbol-history-v1'),runtime.storage.get('futbol-history-v1'));
   assert.deepEqual(runtime.errors,[]);assert.deepEqual(disabled.errors,[]);
@@ -494,7 +509,7 @@ test('the third incomplete-response attempt keeps saved status visible and can r
     if(url.endsWith('status.json'))return reply({status:{indicator:'none'}});
     if(++incidents<3)return new Response('{"incidents":[');
     return new Promise<Response>(resolve=>release=resolve);
-  },saved,'name',{providers:{github:{enabled:false},anthropic:{enabled:false},futbol:{enabled:false},jira:{enabled:false}}});
+  },saved,'name',{providers:Object.fromEntries(ALL_IDS.filter(id=>id!=='openai').map(id=>[id,{enabled:false}]))});
   await settle();assert.equal(incidents,3,'Two immediate retries are allowed');
   assert.ok(runtime.text().includes('ALL UP'));assert.ok(!runtime.text().includes('OFFLINE'));
   assert.deepEqual([...runtime.storage],[...saved]);
@@ -524,7 +539,7 @@ test('an ordinary error during an incomplete-response retry stops immediately',a
 });
 
 test('holding OK on a provider page refreshes only that provider, including its independent history',async()=>{
-  for(const [index,host,requests] of [[0,'githubstatus.com',2],[1,'openai.com',2],[2,'claude.com',2],[3,'hayahora.futbol',1],[4,'jira-software.status.atlassian.com',2]] as const) {
+  for(const [index,host,requests] of [[0,'githubstatus.com',2],[1,'openai.com',2],[2,'claude.com',2],[3,'hayahora.futbol',1],[4,'jira-software.status.atlassian.com',2],[5,'health.aws.amazon.com',2],[6,'azure.status.microsoft',2],[7,'status.cloud.google.com',1]] as const) {
     const saved=cached(60000,60000);const calls:string[]=[];
     const runtime=app(async url=>{calls.push(url);return healthy(url);},saved);
     await settle();assert.equal(calls.length,0);
@@ -532,12 +547,12 @@ test('holding OK on a provider page refreshes only that provider, including its 
     for(let i=0;i<index;i++)await runtime.input('encoder',1);
     await runtime.input('ok',undefined,'long');
     assert.equal(calls.length,requests);assert.ok(calls.every(url=>new URL(url).hostname.includes(host)));
-    const keys=['history-v1','openai-history-v1','anthropic-history-v1','futbol-history-v1','jira-history-v1'];
+    const keys=['history-v1','openai-history-v1','anthropic-history-v1','futbol-history-v1','jira-history-v1','aws-history-v1','azure-history-v1','gcp-history-v1'];
     for(const key of keys) {
       if(key===keys[index]) {
         const updated=JSON.parse(runtime.storage.get(key)!);
         assert.equal(updated.current.checkedAt,cacheTime);
-        if(index===0||index===2||index===4)assert.equal(updated.historyAt,cacheTime);
+        if(index===0||index===2||index===4||index===5||index===6)assert.equal(updated.historyAt,cacheTime);
       } else assert.equal(runtime.storage.get(key),saved.get(key),'Other providers must keep their schedule and data');
     }
     assert.deepEqual(runtime.errors,[]);
@@ -708,7 +723,7 @@ test('summary wheel and provider count exclude offline, stale, and disabled prov
   }
   let release:(response:Response)=>void=()=>{};
   const calls:string[]=[];
-  const runtime=app(async url=>{calls.push(url);return new Promise<Response>(resolve=>release=resolve);},saved,'name',{providers:{futbol:{enabled:false},jira:{enabled:false}}});
+  const runtime=app(async url=>{calls.push(url);return new Promise<Response>(resolve=>release=resolve);},saved,'name',{providers:{futbol:{enabled:false},jira:{enabled:false},aws:{enabled:false},azure:{enabled:false},gcp:{enabled:false}}});
   await settle();assert.ok(runtime.text().includes('STALE'));
   await runtime.input('encoder',1);
   assert.equal(runtime.elements.get('front-text-0').text,'UPTIME  1/2');
@@ -785,7 +800,7 @@ test('live checks use in-memory ETag 304 and coalesce live+history flash saves o
       return new Response('{"status":{"indicator":"none"},"incidents":[]}',{headers:{ETag:'W/"live-1"'}});
     }
     return healthy(url);
-  },saved,'logo',{providers:{openai:{enabled:false},anthropic:{enabled:false},futbol:{enabled:false},jira:{enabled:false}}});
+  },saved,'logo',{providers:Object.fromEntries(ALL_IDS.filter(id=>id!=='github').map(id=>[id,{enabled:false}]))});
   await settle();
   const origStorageSet=runtime.storage.set.bind(runtime.storage);
   runtime.storage.set=(k:string,v:string)=>{writes++;return origStorageSet(k,v);};
@@ -812,7 +827,7 @@ test('Hold OK during live check still queues history, selected history runs firs
     calls.push(url);
     if(url.includes('jira')&&url.endsWith('summary.json'))return new Promise<Response>(resolve=>{releaseJiraLive=resolve;});
     return healthy(url);
-  },saved,'logo',{providers:{openai:{enabled:false},anthropic:{enabled:false},futbol:{enabled:false}}});
+  },saved,'logo',{providers:{openai:{enabled:false},anthropic:{enabled:false},futbol:{enabled:false},aws:{enabled:false},azure:{enabled:false},gcp:{enabled:false}}});
   await settle();
   assert.deepEqual(calls,['https://jira-software.status.atlassian.com/api/v2/summary.json']);
   await runtime.input('start');
@@ -835,7 +850,7 @@ test('Hold OK during live check still queues history, selected history runs firs
   skewed.set('demo-v1','{"provider":"unknown","at":0,"summary":{}}');
   const calls2:string[]=[];
   const runtime2=app(async url=>{calls2.push(url);return healthy(url);},skewed,'logo',{
-    providers:{openai:{enabled:false},anthropic:{enabled:false},futbol:{enabled:false},jira:{enabled:false}},
+    providers:Object.fromEntries(ALL_IDS.filter(id=>id!=='github').map(id=>[id,{enabled:false}])),
   });
   await settle();
   assert.ok(runtime2.text().includes('1 enabled'),'Corrupt demo-v1 must keep disabled providers excluded');
@@ -848,7 +863,7 @@ test('short OK on summary shows front and back refresh indicators until live che
   const runtime=app(async url=>{
     if(url.includes('githubstatus'))return new Promise<Response>(resolve=>{release=resolve;});
     return healthy(url);
-  },saved,'logo',{providers:{openai:{enabled:false},anthropic:{enabled:false},futbol:{enabled:false},jira:{enabled:false}}});
+  },saved,'logo',{providers:Object.fromEntries(ALL_IDS.filter(id=>id!=='github').map(id=>[id,{enabled:false}]))});
   await settle();
   assert.equal(refreshLight(runtime),false);
   assert.notEqual(runtime.elements.get('back-rectangle-0').fill_colors[0],'#D6DEE4FF');
@@ -860,5 +875,58 @@ test('short OK on summary shows front and back refresh indicators until live che
   await settle();
   assert.equal(refreshLight(runtime),false);
   assert.notEqual(runtime.elements.get('back-rectangle-0').fill_colors[0],'#D6DEE4FF');
+  assert.deepEqual(runtime.errors,[]);
+});
+
+test('GCP persists Last-Modified across restarts and revalidates same-day polls with 304',async()=>{
+  const lm='Tue, 04 Nov 2026 19:00:00 GMT';
+  const headers:(string|null)[]=[];
+  let cancelled=0;
+  const saved=cached(60000,60000);
+  const gcp=JSON.parse(saved.get('gcp-history-v1')!);
+  gcp.current.checkedAt=cacheTime-10*60000;
+  saved.set('gcp-history-v1',JSON.stringify(gcp));
+  const remote=async(url:string,options?:RequestInit)=>{
+    assert.equal(url,'https://status.cloud.google.com/incidents.json');
+    const ims=new Headers(options?.headers).get('If-Modified-Since');
+    headers.push(ims);
+    if(ims===lm)return {status:304,ok:false,body:{cancel:async()=>{cancelled++;},getReader:()=>assert.fail('304 parsed')}} as unknown as Response;
+    return new Response('[]',{headers:{'Last-Modified':lm}});
+  };
+  const onlyGcp={providers:Object.fromEntries(ALL_IDS.map(id=>[id,{enabled:id==='gcp'}]))};
+  const first=app(remote,saved,'logo',onlyGcp);
+  await settle();
+  assert.equal(JSON.parse(first.storage.get('gcp-history-v1')!).etag,lm);
+  // Reopen app later on the same UTC day when GCP is due again.
+  const reopenedStorage=new Map(first.storage);
+  const entry=JSON.parse(reopenedStorage.get('gcp-history-v1')!);
+  entry.current.checkedAt=cacheTime-10*60000;
+  reopenedStorage.set('gcp-history-v1',JSON.stringify(entry));
+  const second=app(remote,reopenedStorage,'logo',onlyGcp);
+  await settle();
+  assert.deepEqual(headers,[null,lm]);
+  assert.equal(cancelled,1);
+  assert.deepEqual(first.errors,[]);assert.deepEqual(second.errors,[]);
+});
+
+test('AWS ignore_middle_east invalidates unfiltered cache on startup and filters Bahrain/UAE by default',async()=>{
+  const calls:string[]=[];
+  const oldUnfiltered=new Map([['aws-history-v1',JSON.stringify({
+    firstDay:Math.floor(cacheTime/86400000)-38,days:'2'.repeat(39),
+    current:{level:2,incidents:2,affected:[{name:'UAE',startedAt:0}],checkedAt:cacheTime-60000},historyAt:cacheTime-60000,
+  })]]);
+  const onlyAws={providers:Object.fromEntries(ALL_IDS.map(id=>[id,{enabled:id==='aws'}]))};
+  const runtime=app(async url=>{
+    calls.push(url);
+    if(url.endsWith('/currentevents'))return reply([{date:String(Math.floor(cacheTime/1000)),region_name:'UAE',status:'3',service:'multipleservices-me-central-1',service_name:'Multiple services',summary:'Region Availability'}]);
+    return reply([{region:'me-central-1',startTime:cacheTime-86400000,metadata:{EVENT_LOG:'[{"status":3}]'}}]);
+  },oldUnfiltered,'logo',onlyAws);
+  await settle();
+  assert.equal(calls.length,2,'Stale unfiltered cache must trigger immediate live + history rebuild');
+  const saved=JSON.parse(runtime.storage.get('aws-history-v1')!);
+  assert.equal(saved.cfg,'no-me');
+  assert.equal(saved.current.level,0);
+  assert.equal(saved.current.incidents,0);
+  assert.ok(!saved.days.includes('2'));
   assert.deepEqual(runtime.errors,[]);
 });

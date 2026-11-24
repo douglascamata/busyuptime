@@ -15,6 +15,9 @@ The firmware supplies HTTP, display rendering, input, timers, and storage.
 | `src/statuspage.ts` | Shared Statuspage live and history adapter |
 | `src/openai.ts` | OpenAI incident and component adapter |
 | `src/futbol.ts` | Blocked-IP list adapter |
+| `src/aws.ts` | AWS Health Dashboard UTF-16/UTF-8 streaming event adapter |
+| `src/azure.ts` | Azure RSS live feed and Post-Incident Review history adapter |
+| `src/gcp.ts` | Google Cloud Service Health streaming incident adapter |
 | `src/incidents.ts` | Bounded incident parsing and daily history aggregation |
 | `src/transport.ts` | HTTP streams, size limits, incomplete-download retries, and conditional GET |
 | `src/screens.ts` | Display elements from normalized data |

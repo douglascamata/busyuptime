@@ -126,12 +126,13 @@ Reopen Uptime to apply changes. Firmware saves the choices.
 | Global refresh → Live | 5 minutes |
 | Global refresh → History | 1 hour |
 | Providers → provider → Live / History | Inherit; an explicit duration overrides that global interval |
+| Providers → AWS → Ignore Middle East | On by default; skips Bahrain (`me-south-1`) and UAE (`me-central-1`) incidents |
 
 Live choices are 1, 2, 5, 10, 15, 30, or 60 minutes.
 History choices are 15 or 30 minutes, or 1, 3, 6, 12, or 24 hours.
-GitHub, Anthropic, and Jira have separate Live and History controls.
-OpenAI gets history with live data. Futbol builds history from local observations.
-These two providers have only a Live control.
+GitHub, Anthropic, Jira, AWS, and Azure have separate Live and History controls.
+OpenAI and GCP get history with live data. Futbol builds history from local observations.
+These three providers have only a Live control.
 Select Inherit to restore the global interval.
 Nested groups supply context, so leaf labels do not repeat group names.
 

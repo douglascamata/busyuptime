@@ -2,22 +2,16 @@ import { dailyDots, utcDay, type History, type Summary, type Level } from "./sta
 import { checkSize, IncompleteResponse, retry, streamBytes, byteText, conditionalFetch } from "./transport.ts";
 export type Incident = Summary["incidents"][number] & { id: string };
 
-function asciiBytes(text: string): number[] {
+export function asciiBytes(text: string): number[] {
   const bytes: number[] = new Array(text.length);
   for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
   return bytes;
 }
 
 const B_UPDATES = asciiBytes('"incident_updates"');
-const B_STATUS = asciiBytes('"status"');
-const B_IMPACT = asciiBytes('"impact"');
-const B_STARTED = asciiBytes('"started_at"');
-const B_CREATED = asciiBytes('"created_at"');
-const B_RESOLVED = asciiBytes('"resolved_at"');
-const HISTORY_KEEP = [B_STATUS, B_IMPACT, B_STARTED, B_CREATED, B_RESOLVED];
 const HISTORY_KEEP_STR = ['"status"', '"impact"', '"started_at"', '"created_at"', '"resolved_at"'];
 
-function matchBytesAt(chunk: Uint8Array, end: number, target: number[]): boolean {
+export function matchBytesAt(chunk: Uint8Array, end: number, target: number[]): boolean {
   const start = end - target.length + 1;
   if (start < 0) return false;
   for (let i = target.length - 1; i >= 0; i--) {
@@ -32,42 +26,53 @@ function trimKeyEnd(text: string): string {
   return text.slice(0, end);
 }
 
-/** Decide in raw bytes whether a depth-1 property value should be discarded. */
-function shouldDiscard(chunk: Uint8Array, colonIdx: number, pending: string, from: number, components: boolean): { skip: boolean; flushed?: string } {
-  let end = colonIdx - 1;
-  while (end >= 0 && chunk[end] <= 32) end--;
-  if (components) {
-    // Active mode discards only "incident_updates".
-    if (end >= B_UPDATES.length - 1) {
-      if (chunk[end] !== 34 || chunk[end - 1] !== 115 || chunk[end - 2] !== 101) return { skip: false };
-      return { skip: matchBytesAt(chunk, end, B_UPDATES) };
+export type KeyDecision = { mode: 0 | 1 | 2; flushed?: string };
+export type KeyClassifier = (chunk: Uint8Array, colonIdx: number, pending: string, from: number) => KeyDecision;
+
+/** Build a byte-level depth-1 JSON key filter: 0 = keep, 1 = skip, 2 = skip with hook. */
+export function makeKeyFilter(keep: string[], hook?: string): KeyClassifier {
+  const keepBytes = keep.map(asciiBytes);
+  const hookBytes = hook ? asciiBytes(hook) : null;
+  let maxLen = hook ? hook.length : 0;
+  for (let i = 0; i < keep.length; i++) if (keep[i].length > maxLen) maxLen = keep[i].length;
+  return (chunk, colonIdx, pending, from) => {
+    let end = colonIdx - 1;
+    while (end >= 0 && chunk[end] <= 32) end--;
+    if (end >= maxLen - 1) {
+      if (chunk[end] !== 34) return { mode: 1 };
+      for (let i = 0; i < keepBytes.length; i++) {
+        if (matchBytesAt(chunk, end, keepBytes[i])) return { mode: 0 };
+      }
+      return { mode: hookBytes && matchBytesAt(chunk, end, hookBytes) ? 2 : 1 };
     }
     const flushed = pending + byteText(chunk.subarray(from, colonIdx + 1));
-    return { skip: trimKeyEnd(flushed).endsWith('"incident_updates"'), flushed };
-  }
-  // History-only mode keeps only status, impact, started_at, created_at, resolved_at.
-  if (end >= 12) {
-    if (chunk[end] !== 34) return { skip: true };
-    const last = chunk[end - 1];
-    if (last === 116) { // 't': impact, started_at, created_at, resolved_at
-      for (let i = 1; i < HISTORY_KEEP.length; i++) {
-        if (matchBytesAt(chunk, end, HISTORY_KEEP[i])) return { skip: false };
-      }
-      return { skip: true };
+    const trimmed = trimKeyEnd(flushed);
+    for (let i = 0; i < keep.length; i++) {
+      if (trimmed.endsWith(keep[i])) return { mode: 0, flushed };
     }
-    if (last === 115) return { skip: !matchBytesAt(chunk, end, B_STATUS) }; // 's': status
-    return { skip: true };
-  }
-  const flushed = pending + byteText(chunk.subarray(from, colonIdx + 1));
-  const trimmed = trimKeyEnd(flushed);
-  for (let i = 0; i < HISTORY_KEEP_STR.length; i++) {
-    if (trimmed.endsWith(HISTORY_KEEP_STR[i])) return { skip: false, flushed };
-  }
-  return { skip: true, flushed };
+    return { mode: hook && trimmed.endsWith(hook) ? 2 : 1, flushed };
+  };
+}
+
+const HISTORY_FILTER = makeKeyFilter(HISTORY_KEEP_STR);
+
+/** Decide in raw bytes whether a Statuspage depth-1 property value should be discarded. */
+function statuspageFilter(components: boolean): KeyClassifier {
+  if (!components) return HISTORY_FILTER;
+  return (chunk, colonIdx, pending, from) => {
+    let end = colonIdx - 1;
+    while (end >= 0 && chunk[end] <= 32) end--;
+    if (end >= B_UPDATES.length - 1) {
+      if (chunk[end] !== 34 || chunk[end - 1] !== 115 || chunk[end - 2] !== 101) return { mode: 0 };
+      return { mode: matchBytesAt(chunk, end, B_UPDATES) ? 1 : 0 };
+    }
+    const flushed = pending + byteText(chunk.subarray(from, colonIdx + 1));
+    return { mode: trimKeyEnd(flushed).endsWith('"incident_updates"') ? 1 : 0, flushed };
+  };
 }
 
 /** Skip past a JSON quoted string in chunk, returning next offset or -1 if unclosed. */
-function skipQuoted(chunk: Uint8Array, offset: number, length: number, state: { escaped: boolean }): number {
+export function skipQuoted(chunk: Uint8Array, offset: number, length: number, state: { escaped: boolean }): number {
   if (state.escaped) { offset++; state.escaped = false; }
   let end = chunk.indexOf(34, offset);
   while (end !== -1) {
@@ -83,60 +88,104 @@ function skipQuoted(chunk: Uint8Array, offset: number, length: number, state: { 
   return -1;
 }
 
-/** Scan bytes before decoding. Keep one record; history keeps only chart fields. */
-export class IncidentStream {
+export interface ObjectArrayOptions<T> {
+  accept: (item: T) => void;
+  classify: KeyClassifier;
+  onStart?: () => void;
+  onSkip?: (chunk: Uint8Array, start: number, end: number) => void;
+  onSkipEnd?: () => void;
+  alreadyStarted?: boolean;
+  seek?: RegExp;
+  incomplete?: string;
+}
+
+/** Shared byte-level JSON array-of-objects scanner: skips prose in native indexOf and bounds each record to 8 KiB. */
+export class JsonObjectArrayStream<T> {
   readonly push: (chunk: Uint8Array) => void;
   readonly finish: () => void;
 
-  constructor(accept: (incident: Incident) => void, components = true, alreadyStarted = false) {
+  constructor(options: ObjectArrayOptions<T>) {
+    const { accept, classify, onStart, onSkip, onSkipEnd, seek, incomplete = "Incomplete incidents" } = options;
     let pending = "";
-    let started = alreadyStarted;
+    let started = !!options.alreadyStarted;
     let ended = false;
+    let lead = 0;
     let depth = 0;
     let quoted = false;
     const esc = { escaped: false };
-    let skipping = false;
+    let skipMode: 0 | 1 | 2 = 0;
+
+    const emit = (): void => {
+      checkSize(pending.length, 8192);
+      accept(JSON.parse(pending) as T);
+      pending = "";
+    };
+
     this.push = (chunk: Uint8Array): void => {
       if (ended) return;
-      if (!started) {
-        pending += byteText(chunk);
-        const match = /"incidents"\s*:\s*\[/.exec(pending);
-        if (!match) { pending = pending.slice(-64); return; }
-        chunk = chunk.subarray(chunk.length - pending.length + match.index + match[0].length);
-        pending = "";
-        started = true;
-      }
       let offset = 0;
       let from = 0;
+      if (!started) {
+        if (seek) {
+          pending += byteText(chunk);
+          const match = seek.exec(pending);
+          if (!match) { pending = pending.slice(-64); return; }
+          chunk = chunk.subarray(chunk.length - pending.length + match.index + match[0].length);
+          pending = "";
+          started = true;
+        } else {
+          while (offset < chunk.length) {
+            const b = chunk[offset++];
+            if (b === 91) { started = true; from = offset; break; }
+            if (b > 32) throw new Error("Invalid JSON array");
+            lead++;
+            checkSize(lead, 1024);
+          }
+          if (!started) return;
+        }
+      }
       const length = chunk.length;
       while (offset < length) {
         if (quoted) {
+          const qStart = offset;
           const next = skipQuoted(chunk, offset, length, esc);
+          if (skipMode === 2 && onSkip) onSkip(chunk, qStart, next === -1 ? length : next);
           if (next === -1) break;
           quoted = false;
           offset = next;
           if (offset >= length) break;
         }
-        if (skipping) {
-          const token = chunk[offset++];
-          if (token === 34) { quoted = true; continue; }
-          if (depth > 1) {
-            if (token < 91 || (token > 93 && token < 123)) continue;
+        if (skipMode) {
+          const sStart = offset;
+          let closedObj = false;
+          let closedField = false;
+          let enterQuote = false;
+          while (offset < length) {
+            const token = chunk[offset++];
+            if (token === 34) { enterQuote = true; break; }
+            if (depth > 1) {
+              if (token < 91 || (token > 93 && token < 123)) continue;
+              if (token === 91 || token === 123) { depth++; continue; }
+              if (token === 93 || token === 125) { depth--; }
+              continue;
+            }
             if (token === 91 || token === 123) { depth++; continue; }
-            if (token === 93 || token === 125) { depth--; continue; }
-            continue;
+            if (token === 44) { closedField = true; break; }
+            if (token === 125) { closedObj = true; break; }
           }
-          // depth === 1 while skipping a value: value ends at ',' or '}' or enters nested '['/'{'
-          if (token === 91 || token === 123) { depth++; continue; }
-          if (token === 44) { skipping = false; from = offset - 1; continue; }
-          if (token === 125) {
-            skipping = false;
+          if (skipMode === 2 && onSkip) onSkip(chunk, sStart, closedField || closedObj ? offset - 1 : offset);
+          if (enterQuote) { quoted = true; continue; }
+          if (closedField) {
+            if (skipMode === 2) onSkipEnd?.();
+            skipMode = 0;
+            from = offset - 1;
+          } else if (closedObj) {
+            if (skipMode === 2) onSkipEnd?.();
+            skipMode = 0;
             from = offset - 1;
             depth = 0;
             pending += byteText(chunk.subarray(from, offset));
-            checkSize(pending.length, 8192);
-            accept(JSON.parse(pending));
-            pending = "";
+            emit();
             from = offset;
           }
           continue;
@@ -146,17 +195,17 @@ export class IncidentStream {
           case 34: quoted = true; break; // "
           case 58: // :
             if (depth === 1) {
-              const check = shouldDiscard(chunk, offset - 1, pending, from, components);
+              const check = classify(chunk, offset - 1, pending, from);
               if (check.flushed !== undefined) { pending = check.flushed; from = offset; }
-              if (check.skip) {
+              if (check.mode) {
                 if (from < offset) { pending += byteText(chunk.subarray(from, offset)); from = offset; }
                 pending += "null";
-                skipping = true;
+                skipMode = check.mode;
               }
             }
             break;
           case 123: // {
-            if (!depth) from = offset - 1;
+            if (!depth) { from = offset - 1; onStart?.(); }
             depth++;
             break;
           case 91: depth++; break; // [
@@ -166,18 +215,29 @@ export class IncidentStream {
             depth--;
             if (!depth) {
               pending += byteText(chunk.subarray(from, offset));
-              checkSize(pending.length, 8192);
-              accept(JSON.parse(pending));
-              pending = "";
+              emit();
               from = offset;
             }
         }
       }
-      if (depth && !skipping) pending += byteText(chunk.subarray(from));
+      if (depth && !skipMode) pending += byteText(chunk.subarray(from));
       checkSize(pending.length, 8192);
     };
 
-    this.finish = (): void => { if (!ended) throw new IncompleteResponse("Incomplete incidents"); };
+    this.finish = (): void => { if (!ended) throw new IncompleteResponse(incomplete); };
+  }
+}
+
+/** Scan bytes before decoding. Keep one record; history keeps only chart fields. */
+export class IncidentStream extends JsonObjectArrayStream<Incident> {
+  constructor(accept: (incident: Incident) => void, components = true, alreadyStarted = false) {
+    super({
+      accept,
+      classify: statuspageFilter(components),
+      alreadyStarted,
+      seek: alreadyStarted ? undefined : /"incidents"\s*:\s*\[/,
+      incomplete: "Incomplete incidents",
+    });
   }
 }
 

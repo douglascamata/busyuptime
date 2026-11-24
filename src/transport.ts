@@ -20,8 +20,8 @@ export type ConditionalResult =
   | { unchanged: false; response: Response };
 
 /** Conditional GET only. Callers own data reuse, parsing, and validator storage. */
-export async function conditionalFetch(url: string, etag?: string): Promise<ConditionalResult> {
-  const response = await fetch(url, etag ? { headers: { "If-None-Match": etag } } : undefined);
+export async function conditionalFetch(url: string, etag?: string, header = "If-None-Match"): Promise<ConditionalResult> {
+  const response = await fetch(url, etag ? { headers: { [header]: etag } } : undefined);
   if (etag && response.status === 304) {
     await response.body!.cancel();
     return { unchanged: true, etag };
