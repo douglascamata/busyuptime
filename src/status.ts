@@ -8,6 +8,8 @@ export interface History { firstDay: number; days: Level[]; etag?: string }
 export interface Current {
   level: Level; incidents: number; checkedAt: number;
   affected: { name: string; startedAt: number; endedAt?: number }[];
+  /** Scheduled maintenance with no active incident; level stays 1. */
+  maintenance?: boolean;
 }
 export const utcDay = (time: number): number => Math.floor(time / DAY_MS);
 
@@ -112,7 +114,9 @@ export function applySummary(data: Summary, old: History | null, now: number, re
     }
   }
   history.days[HISTORY_DAYS - 1] = Math.max(history.days[HISTORY_DAYS - 1], level) as Level;
-  return { current: { level, incidents: data.count ?? active.length, checkedAt: now, affected }, history };
+  const current: Current = { level, incidents: data.count ?? active.length, checkedAt: now, affected };
+  if (data.status.indicator === "maintenance" && !active.length) current.maintenance = true;
+  return { current, history };
 }
 
 export function sanitizeName(value: string): string {

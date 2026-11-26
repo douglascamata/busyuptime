@@ -114,17 +114,19 @@ test("back screen avoids tiny font, mirrors history state and refresh, and align
     assert.equal(header.y, 2, `Expected y=2 for front history header "${header.text}"`);
   }
 
-  // Stale data keeps its status icon, name, and cards, and adds the amber 3×3 dot at (69, 2).
+  // Stale data keeps its status icon, words, and cards, and adds the amber 3×3 dot:
+  // at (68, 1) on the summary (1 px screen margin) and in the indicator column at (69, 2) in history.
   const amber = (frame: ReturnType<typeof screenElements>) => frame.find(e => e.display === "front" && e.type === "rectangle" && e.fill_colors?.[0] === "#FFB000FF");
-  for (const frame of [cases[4], cases[5], cases[11], cases[12]]) {
+  for (const [frame, x, y] of [[cases[4], 68, 1], [cases[5], 68, 1], [cases[11], 69, 2], [cases[12], 69, 2]] as const) {
     const dot = amber(frame);
     assert.ok(dot?.type === "rectangle");
-    assert.deepEqual([dot.x, dot.y, dot.width, dot.height], [69, 2, 3, 3]);
+    assert.deepEqual([dot.x, dot.y, dot.width, dot.height], [x, y, 3, 3]);
   }
   for (const frame of [cases[0], cases[2], cases[7], cases[8]]) assert.ok(!amber(frame), "Fresh data has no stale dot");
   assert.ok(cases[4].some(e => e.display === "front" && e.type === "image" && e.path === "images/check-20B86A-1.png"));
   assert.ok(cases[4].some(e => e.display === "back" && e.type === "text" && e.text === "OLD 20:00 UTC - OK RETRY"));
-  assert.ok(cases[5].some(e => e.display === "front" && e.type === "text" && e.text === "GitHub"));
+  assert.ok(cases[5].some(e => e.display === "front" && e.type === "text" && e.text === "Major"));
+  assert.ok(cases[5].some(e => e.display === "front" && e.type === "image" && e.path === "images/github.png"));
   assert.ok(cases[11].some(e => e.display === "back" && e.type === "text" && e.text === "OLD 20:00 UTC - HOLD OK"));
   assert.ok(cases[11].some(e => e.display === "back" && e.type === "text" && e.text === "OLD" && e.align === "top_right" && e.font === "small" && e.x === 146));
   assert.ok(cases[12].some(e => e.display === "front" && e.type === "text" && e.text === "API"), "Stale data keeps incident cards");
@@ -195,4 +197,50 @@ test("several cards add a firmware-style scrollbar at the left edge; its track s
   assert.equal(column(frame(144, 0, false)), "www" + ".".repeat(11));
   assert.equal(column(frame(144, 71, false)), ".....www......");
   assert.equal(column(frame(144, 143, true)), "g".repeat(11) + "www");
+});
+
+test("issue summary: status word, count, and a page that hides rather than crowd the count", () => {
+  const time = Date.parse("2026-11-04T20:00:00Z");
+  const front = (provider: typeof providers[number], current: { level: 0 | 1 | 2; incidents: number; maintenance?: boolean }, page = "") => {
+    const frame = screenElements(provider, { ...current, checkedAt: time, affected: [] }, null, false, "ISSUES", time, false, 0, false, 5, false, false, page);
+    return [0, 1, 2].map(i => frame.find(e => e.id === `front-text-${i}`)!) as Extract<typeof frame[number], { type: "text" }>[];
+  };
+  const github = providers.find(p => p.id === "github")!;
+  const futbol = providers.find(p => p.id === "futbol")!;
+
+  const [word, count, page] = front(github, { level: 1, incidents: 3 }, "2/3");
+  assert.deepEqual([word.text, word.x, word.y, word.font, word.color], ["Minor", 21, 0, "small", "#FFB000FF"]);
+  assert.deepEqual([count.text, count.x, count.y, count.font, count.color], ["3 issues", 21, 8, "small", "#D6DEE4FF"]);
+  assert.deepEqual([page.text, page.x, page.y, page.align, page.font], ["2/3", 70, 8, "top_right", "small"]);
+
+  assert.equal(front(github, { level: 2, incidents: 1 })[0].text, "Major");
+  assert.equal(front(github, { level: 1, incidents: 0, maintenance: true })[0].text, "Maintenance");
+  assert.equal(front(github, { level: 1, incidents: 0, maintenance: true })[1].text, "", "No count line without issues");
+  assert.equal(front(github, { level: 1, incidents: 1 }, "1/1")[2].text, "", "One affected provider has no page");
+
+  // Compact counts keep the line short; the page stays only while a clear gap remains.
+  assert.deepEqual(front(github, { level: 2, incidents: 99 }, "8/8").map(e => e.text), ["Major", "99 issues", "8/8"]);
+  assert.equal(front(github, { level: 2, incidents: 140 }, "1/2")[1].text, "99+ issues");
+  assert.deepEqual(front(github, { level: 2, incidents: 99 }, "12/16").map(e => e.text), ["Major", "99 issues", ""]);
+  assert.deepEqual(front(futbol, { level: 2, incidents: 12345 }, "3/3").map(e => e.text), ["Blocked", "12k IPs", "3/3"]);
+  assert.equal(front(futbol, { level: 2, incidents: 2_400_000 })[1].text, "2.4M IPs");
+  assert.equal(front(futbol, { level: 2, incidents: 1234 })[1].text, "1234 IPs");
+});
+
+test("healthy summary keeps its check two columns clear of the stale marker", () => {
+  const time = Date.parse("2026-11-04T20:00:00Z");
+  const frame = screenElements(providers[0], { level: 0, incidents: 0, checkedAt: time, affected: [] }, null, false, "ALL UP", time, false, 0, false, 5, false, false, "", false, true);
+  const check = frame.find(e => e.type === "image" && e.path === "images/check-20B86A-1.png")!;
+  const dot = frame.find(e => e.type === "rectangle" && e.fill_colors?.[0] === "#FFB000FF")!;
+  assert.ok(check.type === "image" && dot.type === "rectangle");
+  assert.equal(dot.x! - (check.x! + 7), 2);
+  assert.deepEqual(frame.filter(e => e.display === "front" && e.type === "text" && e.text).map(e => e.type === "text" && [e.text, e.x]), [["UPTIME", 21], ["ALL UP", 21]]);
+});
+
+test("maintenance without an incident is flagged; an incident during maintenance is not", () => {
+  const plain = applySummary({ status: { indicator: "maintenance" }, incidents: [] }, null, now).current;
+  assert.equal(plain.level, 1); assert.equal(plain.maintenance, true);
+  const withIncident = applySummary({ status: { indicator: "maintenance" }, incidents: [{ name: "API down", impact: "major", status: "investigating", started_at: "2026-01-02T11:00:00Z" }] }, null, now).current;
+  assert.equal(withIncident.level, 2); assert.equal(withIncident.maintenance, undefined);
+  assert.equal(applySummary({ status: { indicator: "minor" }, incidents: [] }, null, now).current.maintenance, undefined);
 });

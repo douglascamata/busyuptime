@@ -5,7 +5,7 @@ type Element = Unslotted<DisplayElements["elements"][number]>;
 import { ALL_UP, ISSUES, CHECKING, HISTORY_DAYS, utcDay, incidentCard, type Current, type History } from "./status.ts";
 
 import type { Provider } from "./providers.ts";
-type DisplayProvider = Pick<Provider, "id" | "name" | "unit">;
+type DisplayProvider = Pick<Provider, "id" | "name" | "unit" | "issueWord">;
 import motion from "./name_motion.json" with { type: "json" };
 import unitWidths from "./unit_widths.json" with { type: "json" };
 
@@ -21,6 +21,39 @@ function rect(x: number, y: number, width: number, height: number, color: string
 }
 
 const STATUS_COLORS = ["#20B86A", "#FFB000", "#FF4040"];
+
+// Summary text column: 3 px after the 16×16 logo at x=2. Right-aligned text and the
+// corner marker keep the 1 px screen margin from the design guidelines.
+const SUMMARY_X = 21;
+const SUMMARY_RIGHT = 70;
+const MARKER_X = 68;
+const MARKER_Y = 1;
+// Firmware `small` font advances for the characters a summary count line or page can use.
+// Unknown characters count as the widest glyph so a page is never squeezed in.
+const SMALL_ADVANCE: Record<string, number> = {
+  " ": 2, "+": 4, ".": 2, "/": 3, "0": 4, "1": 3, "2": 4, "3": 4, "4": 4, "5": 4, "6": 4, "7": 4, "8": 4, "9": 4,
+  I: 2, M: 6, P: 5, e: 4, i: 2, k: 4, s: 4, u: 4,
+};
+// Gap between the count and the page: clearly wider than the 2 px word space inside the count.
+const PAGE_GAP = 4;
+
+function smallWidth(value: string): number {
+  let width = 0;
+  for (let i = 0; i < value.length; i++) width += SMALL_ADVANCE[value[i]] ?? 6;
+  return width;
+}
+
+/** Short summary counts: issues cap at 99+, other units shorten to 12k or 1.2M. */
+function compactCount(count: number, unit: string | undefined): string {
+  if (!unit) return count > 99 ? "99+" : String(count);
+  if (count < 10_000) return String(count);
+  return count < 1_000_000 ? Math.round(count / 1000) + "k" : (count / 1_000_000).toFixed(1) + "M";
+}
+
+/** Status word for the summary's first line; providers such as Futbol can supply their own. */
+function issueWord(provider: DisplayProvider, current: Current): string {
+  return provider.issueWord ?? (current.maintenance ? "Maintenance" : current.level === 2 ? "Major" : "Minor");
+}
 const LEVEL_CHARS = "abc";
 const FRONT_COLORS = "a c #20B86A\nb c #FFB000\nc c #FF4040\nA c #9AFFD5\nB c #FFFF80\nC c #FFB3B3";
 const REAR_COLORS = "a c #808080\nb c #C0C0C0\nc c #FFFFFF";
@@ -174,7 +207,8 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
   // No saved status yet (CHECKING) or providers disabled (OFF).
   const pending = label !== ALL_UP && !hasIssues;
   const count = current?.incidents ?? 0;
-  const countText = `${count} ${provider?.unit ?? "incident"}${count === 1 ? "" : "s"}`;
+  const unitText = (value: string) => `${value} ${provider?.unit ?? "issue"}${count === 1 ? "" : "s"}`;
+  const countText = unitText(String(count));
   const color = pending ? "#D6DEE4" : STATUS_COLORS[current!.level];
   const iconColor = label === "OFF" ? "#98A4AD" : color;
   const secondary = "#98A4ADFF";
@@ -188,19 +222,25 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
     const title = "UPTIME" + (hasIssues && page !== "1/1" ? "  " + page : "");
     const logo = hasIssues ? provider!.id : label === ALL_UP ? "uptime" : null;
     const summaryText = hasIssues ? provider!.name : label === CHECKING ? "CHECKING..." : label;
-    const longName = summaryText.length > 6 && (hasIssues || label === CHECKING);
-    const summaryY = longName ? 8 : 7;
-    const summaryColor = hasIssues ? color + "FF" : WHITE;
-    const summaryFont = longName ? "tiny" : "small";
-    front.push(text(demo ? "DEMO" : title, 23, 0, secondary),
-      text(summaryText, 23, summaryY, summaryColor, summaryFont),
-      image(logo ?? "uptime", 2, 0));
+    front.push(image(logo ?? "uptime", 2, 0));
     if (hasIssues) {
-      const badge = text(`! ${count}`, 69, 9, summaryColor);
-      badge.align = "top_right";
-      front.push(badge);
-    } else if (label !== CHECKING) {
-      front.push(statusIcon(label, iconColor, 61, 4, 1));
+      // Line 1: what kind of problem, in the status colour. Line 2: white count, grey page on the right.
+      front.push(text(issueWord(provider!, current!), SUMMARY_X, 0, color + "FF", "small"));
+      const countLine = count ? unitText(compactCount(count, provider!.unit)) : "";
+      front.push(text(countLine, SUMMARY_X, 8, WHITE, "small"));
+      const pageText = demo ? "DEMO" : page !== "1/1" ? page : "";
+      // Hide the page rather than let it touch the count; the rear still shows it.
+      if (pageText && smallWidth(countLine) + PAGE_GAP + smallWidth(pageText) <= SUMMARY_RIGHT - SUMMARY_X + 1) {
+        const pageEl = text(pageText, SUMMARY_RIGHT, 8, secondary, "small");
+        pageEl.align = "top_right";
+        front.push(pageEl);
+      }
+    } else {
+      const longName = summaryText.length > 6 && label === CHECKING;
+      front.push(text(demo ? "DEMO" : title, SUMMARY_X, 0, secondary),
+        text(summaryText, SUMMARY_X, longName ? 8 : 7, WHITE, longName ? "tiny" : "small"));
+      // Two columns left of the corner marker, so the icon and marker never touch.
+      if (label !== CHECKING) front.push(statusIcon(label, iconColor, 59, 4, 1));
     }
 
     const heading = label === ALL_UP ? "All clear"
@@ -223,10 +263,10 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
       text(footer, 8, 61, secondary, "small"));
     // Debug-only refresh markers; the footer text still reports refreshing.
     if (marker) {
-      front.push(rect(69, 2, 3, 3, BLUE));
+      front.push(rect(MARKER_X, MARKER_Y, 3, 3, BLUE));
       back.push(rect(146, 8, 6, 6, WHITE));
     } else if (stale) {
-      front.push(rect(69, 2, 3, 3, AMBER));
+      front.push(rect(MARKER_X, MARKER_Y, 3, 3, AMBER));
     }
   } else if (provider) {
     const row = historyRow(history, now);

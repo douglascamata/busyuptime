@@ -30,11 +30,15 @@ ALL UP requires a fresh, successful, healthy result for every enabled provider.
 Active incidents still count when a provider's overall status says healthy.
 
 Healthy status shows UPTIME / ALL UP with the green heart-and-pulse logo and a green check.
-A provider with issues shows UPTIME / provider name and its colored pixel logo.
-The name is amber for degraded service and red for major incidents.
+A provider with issues shows its colored pixel logo and two `small` lines at x=21, 3 px after the logo:
+- Line 1 is the status word in the status colour: `Minor` (amber), `Major` (red), or `Maintenance` (amber) when a status page reports maintenance with no active incident. A provider can supply its own word; Futbol shows `Blocked`.
+- Line 2 is the white count, such as `3 issues`. Issue counts above 99 show `99+ issues`; other units shorten above 9,999 (`12k IPs`, `1.2M IPs`). A provider with no counted issue leaves line 2 empty.
+- The grey page, such as `1/2`, is right-aligned at x=70 on line 2 when more than one provider has confirmed issues. It is hidden when it would leave less than 4 px between it and the count (for example `99 issues` with `12/16`); the rear title still shows `UPTIME 12/16`. Widths come from a small table of the firmware `small` font advances in `src/screens.ts`.
+
+Healthy and loading summaries keep the grey `UPTIME` caption and `ALL UP` or `CHECKING...` at x=21. The healthy check sits at `(59, 4)`, two columns clear of the stale marker.
 Loading shows `CHECKING...`, and `OFF` shows a muted gray `×`.
-When the displayed provider's last successful check is older than 15 minutes (or 3 live intervals, if longer), an amber 3×3 square appears at `(69, 2)` and the rear footer reads `OLD hh:mm UTC - OK RETRY`. With all providers healthy, the summary shows the oldest one, so the dot means at least one provider is stale.
-When live checks are running (including after pressing OK in summary), `REFRESHING...` appears on the rear. With Debug mode on, the blue 3×3 refresh square also lights up at `(69, 2)` on the front and a white 6×6 square at `(146, 8)` on the rear.
+When the displayed provider's last successful check is older than 15 minutes (or 3 live intervals, if longer), an amber 3×3 square appears at `(68, 1)` (1 px from the screen edges) and the rear footer reads `OLD hh:mm UTC - OK RETRY`. With all providers healthy, the summary shows the oldest one, so the dot means at least one provider is stale.
+When live checks are running (including after pressing OK in summary), `REFRESHING...` appears on the rear. With Debug mode on, the blue 3×3 refresh square also lights up at `(68, 1)` on the front and a white 6×6 square at `(146, 8)` on the rear.
 
 Providers that need attention rotate every four seconds.
 Automatic rotation includes providers still checking.
@@ -42,9 +46,8 @@ The wheel selects only providers with confirmed issues.
 It skips healthy, checking, and disabled providers. Stale providers count by their last known status.
 Opening history selects the displayed provider.
 
-With multiple affected providers, `UPTIME 1/2` means the first of two providers with confirmed issues.
-This counter is hidden when only one provider has issues.
-The lower-right `! 3` badge is the selected provider's incident count.
+With multiple affected providers, the page `1/2` (front) and `UPTIME 1/2` (rear title) mean the first of two providers with confirmed issues.
+The page is hidden when only one provider has issues.
 One incident can affect several services and produce several cards.
 The rear summary shows the live count and check time.
 
@@ -179,8 +182,11 @@ Only overflowing names bounce. Each native animation has a `default` section.
 
 | Element | Front position |
 | --- | --- |
-| Blue refresh square (Debug mode only) | (69, 2), size 3×3 |
-| Amber stale square (when the blue square is hidden) | (69, 2), size 3×3 |
+| Blue refresh square (Debug mode only) | Summary (68, 1); history (69, 2); size 3×3 |
+| Amber stale square (when the blue square is hidden) | Summary (68, 1); history (69, 2); size 3×3 |
+| Summary text (status word or caption, count or label) | x=21; lines at y=0 and y=8 (`small`) |
+| Summary page | Right-aligned at x=70, y=8, grey `small` |
+| Summary healthy check | (59, 4) |
 | Card status square, Name mode | (69, 11), size 3×3 |
 | Status square, Logo mode | (69, 6), size 3×3 |
 | Card service and duration | Independent `top_mid` alignment at x=24; y=0 and y=6 |
