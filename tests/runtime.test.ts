@@ -151,14 +151,14 @@ test('demo cards support auto advance, wheel focus, both exit buttons, and clean
   await input('ok');
   assert.equal(hasAutoTimer(),false,'Browsing must pause automatic changes');
   const bar=()=>elements.get('front-xpmbitmap-0')?.data.split('\n').slice(11).map((row:string)=>row[0]).join('');
-  assert.ok(bar().startsWith('w.')&&bar().endsWith('.w'),'Browsing adds white end caps to the card bar');
+  assert.ok(bar().includes('g'),'Browsing shows the scrollbar track');
   await input('encoder',1);assert.equal(name(),'Actions');
   await input('encoder',1);assert.equal(name(),'Pages');
   await input('encoder',-1);assert.equal(name(),'Actions');
   await input('back');
   assert.equal(elements.size,18,'Back must restore every widget cleared by firmware');
   assert.equal(name(),'Actions','First Back must leave browsing without leaving history');
-  assert.ok(bar().startsWith('..')&&bar().endsWith('..'),'Leaving browsing removes the end caps');
+  assert.ok(bar().includes('w')&&!bar().includes('g'),'Leaving browsing hides the track and keeps the thumb');
   assert.ok(hasAutoTimer());
   await input('encoder',1);assert.equal(name(),'Actions');
   await input('ok');await input('encoder',-1);assert.equal(name(),'Webhooks');

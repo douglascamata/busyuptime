@@ -108,7 +108,7 @@ The initial version exceeded its heap while loading font and client code. Those 
 
 Each chart is one bitmap. Display payloads must stay below 4 KB.
 
-Static cards update once every four seconds while visible, or when the wheel selects a different card. No animation frame timer. With several cards, each card change also resends the front bitmap, because it carries the position bar (about 720 bytes).
+Static cards update once every four seconds while visible, or when the wheel selects a different card. No animation frame timer. With several cards, each card change also resends the front bitmap, because it carries the card scrollbar (about 720 bytes).
 
 Reuse 18 fixed display slots, with stable image, text, rectangle, chart, and animation types. Each screen change is one request. Never empty the display during navigation.
 

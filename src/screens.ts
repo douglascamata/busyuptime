@@ -24,15 +24,16 @@ const STATUS_COLORS = ["#20B86A", "#FFB000", "#FF4040"];
 const LEVEL_CHARS = "abc";
 const FRONT_COLORS = "a c #20B86A\nb c #FFB000\nc c #FF4040\nA c #9AFFD5\nB c #FFFF80\nC c #FFB3B3";
 const REAR_COLORS = "a c #808080\nb c #C0C0C0\nc c #FFFFFF";
-// Card position bar: a vertical gray track at the left edge, white for the current card.
-const BAR_COLORS = "g c #4A545C\nw c #D6DEE4";
-// Column x=1 keeps the 1 px edge margin. The track spans rows 3..12; while browsing,
-// white end caps sit at rows 1 and 14, one empty row from each end of the track.
+// Card scrollbar, drawn like the firmware menu scrollbar (gui/modules/private/menu_base.c):
+// 1 px wide, a white thumb, and a track of white at 20% opacity.
+const BAR_COLORS = "g c #333333\nw c #FFFFFF";
+// Column x=1, rows 1..14, keeps the 1 px edge margin.
 const BAR_X = 1;
 const BAR_TOP = 1;
-const TRACK_TOP = 3;
-const TRACK_ROWS = 10;
-// Bitmap columns run from the bar to the chart's right end at x=42.
+const TRACK_ROWS = 14;
+// The firmware's minimum thumb length.
+const THUMB_MIN = 3;
+// Bitmap columns run from the scrollbar to the chart's right end at x=42.
 const BAR_WIDTH = 24 + Math.floor(HISTORY_DAYS / 2) - BAR_X;
 
 /** Which card is shown out of how many, and whether the user is browsing manually. */
@@ -65,23 +66,28 @@ function historyRow(history: History | null, now: number): string {
   return row;
 }
 
-/** Bar column from row BAR_TOP down: card i of n lights its share of the track, at least one pixel. */
+/**
+ * Scrollbar column from row BAR_TOP down. Like the firmware menu, the thumb is
+ * max(track / count, 3) rows and sits at round((track - thumb) * index / (count - 1)),
+ * so the first card is at the top and the last at the bottom.
+ * The track shows only while browsing, the way menus show their scrollbar while scrolling.
+ */
 function barColumn(position: CardPosition): string {
-  const start = Math.floor(position.index * TRACK_ROWS / position.count);
-  const end = Math.max(start + 1, Math.floor((position.index + 1) * TRACK_ROWS / position.count));
-  const cap = position.browsing ? "w" : ".";
-  let track = "";
-  for (let i = 0; i < TRACK_ROWS; i++) track += i >= start && i < end ? "w" : "g";
-  const gap = ".".repeat(TRACK_TOP - BAR_TOP - 1);
-  return cap + gap + track + gap + cap;
+  const { index, count, browsing } = position;
+  const thumb = Math.max(Math.floor(TRACK_ROWS / count), THUMB_MIN);
+  const span = count - 1;
+  const top = Math.floor(((TRACK_ROWS - thumb) * index + Math.floor(span / 2)) / span);
+  let column = "";
+  for (let i = 0; i < TRACK_ROWS; i++) column += i >= top && i < top + thumb ? "w" : browsing ? "g" : ".";
+  return column;
 }
 
 /**
- * Front chart plus the card bar at the left edge, in the single front bitmap slot.
+ * Front chart plus the card scrollbar at the left edge, in the single front bitmap slot.
  * Its transparent area leaves the card text visible; text draws above at a higher z-index.
  */
 function chartWithBar(row: string, y: number, bar: string): Element {
-  // Columns right of the bar: the strip centered at x=24, padded to the bitmap width.
+  // Columns right of the scrollbar: the strip centered at x=24, padded to the bitmap width.
   const pad = 24 - Math.ceil(row.length / 2) - BAR_X - 1;
   const strip = (chars: string) => ".".repeat(pad) + chars + ".".repeat(BAR_WIDTH - 1 - pad - chars.length);
   const glow = strip(row.toUpperCase());
@@ -227,7 +233,7 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
     const service = !pending && current ? current.affected[cardIndex] : undefined;
     const card = service ? incidentCard(service, now) : null;
     const cards = card ? current!.affected.length : 0;
-    // Several cards add the position bar at the left edge; the card layout stays the same.
+    // Several cards add the scrollbar at the left edge; the card layout stays the same.
     const position: CardPosition | undefined = cards > 1 ? { index: cardIndex, count: cards, browsing } : undefined;
     const counted = hasIssues && provider.unit;
     const header = counted ? countText : label === CHECKING ? "CHECKING..." : label;

@@ -617,7 +617,7 @@ test('hold refresh shows a light without changing incident-card wheel focus',asy
   await settle();await runtime.input('start');await runtime.input('ok');
   assert.equal(calls,0,'A short tap must only toggle browsing');
   const bar=runtime.elements.get('front-xpmbitmap-0').data.split('\n').slice(11).map((row:string)=>row[0]).join('');
-  assert.ok(bar.startsWith('w.')&&bar.endsWith('.w'),'Browsing adds white end caps to the card bar');
+  assert.ok(bar.includes('g'),'Browsing shows the scrollbar track');
   const chart=runtime.elements.get('front-xpmbitmap-0').data;
   await runtime.input('ok',undefined,'long');
   assert.ok(refreshLight(runtime));assert.equal(calls,1);

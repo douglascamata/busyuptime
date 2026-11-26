@@ -83,14 +83,15 @@ Each card shows an affected service and elapsed time since its incident was repo
 Services in the same incident share the same timer.
 Cards advance every four seconds.
 
-With more than one card, a vertical position bar runs along the left edge at x=1.
-Its gray track spans rows 3–12.
-The current card lights its share of the track in white, at least one pixel.
-With 3 cards the white segment is 3 pixels tall; with 144 it is one pixel and moves every 14–15 cards.
-The card text and the strip keep the single-card layout; a single card has no bar.
+With more than one card, a scrollbar runs along the left edge at x=1, rows 1–14.
+It is drawn like the firmware's menu scrollbar: 1 pixel wide, with a white thumb.
+The thumb is the track height divided by the card count, but never shorter than 3 rows.
+It moves evenly from the top (first card) to the bottom (last card).
+With 3 cards the thumb is 4 rows tall; from 5 cards up it is 3 rows.
+The card text and the strip keep the single-card layout; a single card has no scrollbar.
 
 Short OK enters card browsing and pauses automatic changes.
-White end caps at rows 1 and 14 bracket the bar while browsing.
+While browsing, the scrollbar's track appears in white at 20% opacity (`#333333`), as in firmware menus while scrolling.
 The wheel changes cards in either direction and wraps at the ends.
 OK or Back leaves browsing and returns the wheel to provider selection.
 Back returns to summary only when browsing is already off.
@@ -183,13 +184,14 @@ Only overflowing names bounce. Each native animation has a `default` section.
 | Card status square, Name mode | (69, 11), size 3×3 |
 | Status square, Logo mode | (69, 6), size 3×3 |
 | Card service and duration | Independent `top_mid` alignment at x=24; y=0 and y=6 |
-| Card position bar, several cards | x=1: track rows 3–12; end caps at rows 1 and 14 while browsing |
+| Card scrollbar, several cards | x=1, rows 1–14; thumb always, track only while browsing |
 | History without a card | y=10 |
 | History with a card | y=12 |
 
-The position bar and the strip share the single front bitmap slot.
+The scrollbar and the strip share the single front bitmap slot.
 With several cards that bitmap covers x=1–42 and rows 1–14 at z-index 0.
-Its area above the strip is transparent except the bar, and the card text draws above it at z-index 1.
+Its area above the strip is transparent except the scrollbar, and the card text draws above it at z-index 1.
+The firmware fades its menu scrollbar out 2 seconds after scrolling; the app has no animation timers, so the track instead shows for as long as browsing lasts.
 
 The Name-mode indicators have equal two-pixel outer vertical margins.
 Logo mode has one empty row between the refresh and status indicators.
