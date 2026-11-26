@@ -596,7 +596,7 @@ test('provider refresh coalesces repeated holds and waits for the current reques
 });
 
 function staleDot(runtime:ReturnType<typeof app>) {
-  return runtime.elements.get('front-image-0').opacity===65;
+  return runtime.elements.get('front-image-0').opacity===50;
 }
 
 function refreshLight(runtime:ReturnType<typeof app>) {

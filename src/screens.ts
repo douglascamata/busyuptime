@@ -37,7 +37,7 @@ export const SMALL_ADVANCE: Record<string, number> = {
 // Smallest gap between the name and the page.
 const PAGE_GAP = 3;
 // Old data dims everything on the front except the page, to this brightness in percent.
-export const STALE_DIM = 65;
+export const STALE_DIM = 50;
 
 export function smallWidth(value: string): number {
   let width = 0;

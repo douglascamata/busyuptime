@@ -114,7 +114,7 @@ test("back screen avoids tiny font, mirrors history state and refresh, and align
     assert.equal(header.y, 2, `Expected y=2 for front history header "${header.text}"`);
   }
 
-  // Stale data keeps its status icon, words, and cards, and dims the front to 65%:
+  // Stale data keeps its status icon, words, and cards, and dims the front to 50%:
   // images by opacity, text by darker colours. No corner marker is drawn.
   const front = (frame: ReturnType<typeof screenElements>) => frame.filter(e => e.display === "front");
   const anyMarker = (frame: ReturnType<typeof screenElements>) => front(frame).some(e => e.type === "rectangle" && (e.fill_colors?.[0] === "#FFB000FF" || e.fill_colors?.[0] === "#409CFFFF"));
@@ -122,19 +122,19 @@ test("back screen avoids tiny font, mirrors history state and refresh, and align
     assert.ok(!anyMarker(frame), "No stale square");
     // Empty placeholder slots (a transparent image, the blank animation) stay as they are.
     for (const el of front(frame)) {
-      if ((el.type === "image" && el.opacity !== 0) || (el.type === "animation" && el.path !== "animations/blank.anim")) assert.equal(el.opacity, 65, "Images dim to 65%");
+      if ((el.type === "image" && el.opacity !== 0) || (el.type === "animation" && el.path !== "animations/blank.anim")) assert.equal(el.opacity, 50, "Images dim to 50%");
     }
   }
   for (const frame of [cases[0], cases[2], cases[7], cases[8]]) {
     for (const el of front(frame)) if (el.type === "image") assert.ok(el.opacity === undefined || el.opacity === 0, "Fresh data is not dimmed");
   }
-  assert.ok(cases[4].some(e => e.display === "front" && e.type === "image" && e.path === "images/check-20B86A-1.png" && e.opacity === 65));
-  assert.ok(cases[4].some(e => e.display === "front" && e.type === "text" && e.text === "ALL UP" && e.color === "#8B9094FF"), "White text dims to 65%");
+  assert.ok(cases[4].some(e => e.display === "front" && e.type === "image" && e.path === "images/check-20B86A-1.png" && e.opacity === 50));
+  assert.ok(cases[4].some(e => e.display === "front" && e.type === "text" && e.text === "ALL UP" && e.color === "#6B6F72FF"), "White text dims to 50%");
   assert.ok(cases[4].some(e => e.display === "back" && e.type === "text" && e.text === "OLD 20:00 UTC - OK RETRY"));
-  assert.ok(cases[5].some(e => e.display === "front" && e.type === "text" && e.text === "GitHub" && e.color === "#A62A2AFF"), "The red name dims to 65%");
+  assert.ok(cases[5].some(e => e.display === "front" && e.type === "text" && e.text === "GitHub" && e.color === "#802020FF"), "The red name dims to 50%");
   assert.ok(cases[5].some(e => e.display === "front" && e.type === "text" && e.text === "1 major"));
   assert.ok(cases[5].some(e => e.display === "front" && e.type === "image" && e.path === "images/github.png"));
-  assert.ok(cases[11].some(e => e.display === "front" && e.type === "xpmbitmap" && e.opacity === 65), "The history strip dims too");
+  assert.ok(cases[11].some(e => e.display === "front" && e.type === "xpmbitmap" && e.opacity === 50), "The history strip dims too");
   assert.ok(cases[11].some(e => e.display === "back" && e.type === "text" && e.text === "OLD 20:00 UTC - HOLD OK"));
   assert.ok(cases[11].some(e => e.display === "back" && e.type === "text" && e.text === "OLD" && e.align === "top_right" && e.font === "small" && e.x === 146));
   assert.ok(cases[12].some(e => e.display === "front" && e.type === "text" && e.text === "API"), "Stale data keeps incident cards");
@@ -237,7 +237,7 @@ test("issue summary: name over description, with the page at the end of line 1",
 
   // Old data dims the name and description; the page keeps its colour.
   const [dimName, dimDescription, livePage] = front(p("anthropic"), { level: 2, incidents: 3 }, "2/3", true);
-  assert.deepEqual([dimName.color, dimDescription.color, livePage.color], ["#A62A2AFF", "#8B9094FF", "#98A4ADFF"]);
+  assert.deepEqual([dimName.color, dimDescription.color, livePage.color], ["#802020FF", "#6B6F72FF", "#98A4ADFF"]);
 });
 
 test("the small-font width table covers every provider name, summary word, unit, and number", () => {
@@ -253,8 +253,8 @@ test("healthy summary text starts 2 px after the logo and dims with the check wh
   const frame = (stale: boolean) => screenElements(providers[0], { level: 0, incidents: 0, checkedAt: time, affected: [] }, null, false, "ALL UP", time, false, 0, false, 5, false, false, "", false, stale);
   const texts = (f: ReturnType<typeof frame>) => f.filter(e => e.display === "front" && e.type === "text" && e.text).map(e => e.type === "text" && [e.text, e.x, e.color]);
   assert.deepEqual(texts(frame(false)), [["UPTIME", 20, "#98A4ADFF"], ["ALL UP", 20, "#D6DEE4FF"]]);
-  assert.deepEqual(texts(frame(true)), [["UPTIME", 20, "#636B70FF"], ["ALL UP", 20, "#8B9094FF"]]);
-  assert.ok(frame(true).every(e => e.display !== "front" || e.type !== "image" || e.opacity === 65 || e.opacity === 0));
+  assert.deepEqual(texts(frame(true)), [["UPTIME", 20, "#4C5257FF"], ["ALL UP", 20, "#6B6F72FF"]]);
+  assert.ok(frame(true).every(e => e.display !== "front" || e.type !== "image" || e.opacity === 50 || e.opacity === 0));
 });
 
 test("maintenance without an incident is flagged; an incident during maintenance is not", () => {

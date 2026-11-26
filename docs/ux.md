@@ -37,7 +37,7 @@ A provider with issues shows its colored pixel logo and two left-aligned `small`
 
 Healthy and loading summaries show the grey `UPTIME` caption and `ALL UP` or `CHECKING...` at x=20. The healthy check sits at `(59, 4)`.
 Loading shows `CHECKING...`, and `OFF` shows a muted gray `×`.
-When the displayed provider's last successful check is older than 15 minutes (or 3 live intervals, if longer), the front dims to 65%: the logo, name, description, caption, and check, but not the page, which stays a live position marker. Images use 65% opacity; text is drawn in its colour at 65% brightness, which matches opacity on the black LED background without relying on text alpha. The rear footer reads `OLD hh:mm UTC - OK RETRY`. With all providers healthy, the summary shows the oldest one, so a dimmed healthy summary means at least one provider is stale.
+When the displayed provider's last successful check is older than 15 minutes (or 3 live intervals, if longer), the front dims to 50%: the logo, name, description, caption, and check, but not the page, which stays a live position marker. Images use 50% opacity; text is drawn in its colour at 50% brightness, which matches opacity on the black LED background without relying on text alpha. The rear footer reads `OLD hh:mm UTC - OK RETRY`. With all providers healthy, the summary shows the oldest one, so a dimmed healthy summary means at least one provider is stale.
 When live checks are running (including after pressing OK in summary), `REFRESHING...` appears on the rear. With Debug mode on, the blue 3×3 refresh square also lights up at `(68, 1)` on the front and a white 6×6 square at `(146, 8)` on the rear.
 
 Providers that need attention rotate every four seconds.
@@ -76,7 +76,7 @@ The monochrome rear chart uses brighter columns for incident days.
 
 Without a card, a live status icon at `(4, 1)` and label at `(14, 2)` sit above the strip (`CHECKING...` centers at `x=24, y=2` without a `?` icon).
 Healthy status uses a green check and ALL UP. Issues use an alert.
-Stale data keeps its status icon, and the whole front history (strip, text, icons, and logo or name) dims to 65%; the dark panel keeps its colour.
+Stale data keeps its status icon, and the whole front history (strip, text, icons, and logo or name) dims to 50%; the dark panel keeps its colour.
 The rear screen uses `bold`, `normal`, and all-caps `small` (never `tiny`) and mirrors the live status label or Futbol IP count, refresh indicator, and stale hints: `OLD` right-aligned at `(146, 7)` and `OLD hh:mm UTC - HOLD OK` in the timestamp line.
 
 ## Incident cards and refresh
@@ -105,7 +105,7 @@ With Debug mode on, a blue 3×3 square marks a queued or running refresh.
 It disappears on completion or failure. Saved data stays visible.
 Repeated holds reuse the active request.
 
-Stale data keeps its cards and browsing mode, dimmed to 65%.
+Stale data keeps its cards and browsing mode, dimmed to 50%.
 Recovery restores the strip to its position without cards.
 Incident cards never scroll.
 The card timer runs only when history is visible, multiple cards exist, and browsing is off.
@@ -122,7 +122,7 @@ The history header combines a red font-rendered `!` with a white count, such as 
 Two text elements share one baseline and form a centered line at x=24.
 There is no separate alert image. The strip uses the same center.
 Large counts put `IPs` on a second line and move history to y=12.
-Stale counts stay visible, dimmed to 65%.
+Stale counts stay visible, dimmed to 50%.
 The build records unit-label widths in `src/unit_widths.json`; runtime code loads no font tables.
 
 ## Settings

@@ -42,7 +42,7 @@ Providers that need attention rotate every four seconds.
 The wheel selects providers with confirmed issues.
 A provider with issues shows its logo and name, what is wrong below (such as **3 major**, **1 minor** or **Maintenance**; Futbol shows its IP count), and a page such as `1/2` when several providers are affected.
 **CHECKING** means status is still loading. A failed check keeps showing the last known status and retries in the background.
-When that status is older than 15 minutes (or 3 live intervals, if longer), the front screen dims to 65% (everything except the page) and the rear shows `OLD hh:mm UTC`.
+When that status is older than 15 minutes (or 3 live intervals, if longer), the front screen dims to 50% (everything except the page) and the rear shows `OLD hh:mm UTC`.
 **OFF** means all providers are disabled.
 
 History shows up to 39 UTC days, oldest on the left.
