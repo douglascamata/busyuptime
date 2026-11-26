@@ -149,3 +149,50 @@ test("back screen avoids tiny font, mirrors history state and refresh, and align
     assert.ok(frame.some(e => e.type === "text" && e.text === "REFRESHING..."));
   }
 });
+
+test("several cards add a vertical position bar at the left edge, with end caps while browsing", () => {
+  const time = Date.parse("2026-11-04T20:00:00Z");
+  const history = { firstDay: utcDay(time) - 38, days: Array(39).fill(0) as (-1 | 0 | 1 | 2)[] };
+  const cards = (count: number) => ({ level: 2 as const, incidents: 1, checkedAt: time,
+    affected: Array.from({ length: count }, (_, i) => ({ name: `S${i}`, startedAt: time - 600_000 })) });
+  const frame = (count: number, index: number, browsing: boolean) =>
+    screenElements(providers[0], cards(count), history, true, "ISSUES", time, false, index, browsing, 5);
+  const bitmap = (f: ReturnType<typeof frame>) => {
+    const el = f.find(e => e.id === "front-xpmbitmap-0")!;
+    assert.ok(el.type === "xpmbitmap");
+    return el;
+  };
+  const text = (f: ReturnType<typeof frame>, id: string) => {
+    const el = f.find(e => e.id === id)!;
+    assert.ok(el.type === "text");
+    return el;
+  };
+  // Column x=1 from row 1 down to row 14.
+  const column = (f: ReturnType<typeof frame>) => bitmap(f).data.split("\n").slice(11).map(row => row[0]).join("");
+
+  // One card: no bar, three-row strip at y=12.
+  const single = frame(1, 0, false);
+  assert.equal(bitmap(single).y, 12);
+  assert.equal(bitmap(single).data.split("\n")[1], "39 3 7 1");
+
+  // Several cards keep the same card layout and add the bar inside the 1 px edge margin.
+  const auto = frame(3, 1, false);
+  const el = bitmap(auto);
+  const rows = el.data.split("\n");
+  assert.deepEqual([el.x, el.y, el.z_index, rows[1]], [1, 1, 0, "42 14 9 1"]);
+  for (const f of [single, auto]) assert.deepEqual([text(f, "front-text-1").y, text(f, "front-text-2").y], [0, 6]);
+  assert.ok(text(auto, "front-text-1").z_index! > el.z_index!, "Card text draws above the bitmap");
+  assert.equal(column(auto), ".." + "ggg" + "www" + "gggg" + "..");
+  for (const row of rows.slice(11, 22)) assert.equal(row.slice(1), ".".repeat(41), "Only the bar column is drawn above the strip");
+  assert.equal(rows[23], "..." + "a".repeat(39), "Strip stays at x=4..42, y=12..14");
+  assert.equal(text(auto, "front-text-0").text, "", "No separate browsing marker");
+
+  // Browsing adds white end caps at rows 1 and 14.
+  assert.equal(column(frame(3, 1, true)), "w." + "ggg" + "www" + "gggg" + ".w");
+
+  // Many cards keep at least one lit pixel; the last card lights the last track row.
+  const track = (index: number) => column(frame(144, index, false)).slice(2, 12);
+  assert.equal(track(0), "w" + "g".repeat(9));
+  assert.equal(track(143), "g".repeat(9) + "w");
+  assert.equal(track(71).split("w").length - 1, 1);
+});

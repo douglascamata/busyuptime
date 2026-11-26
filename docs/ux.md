@@ -83,8 +83,14 @@ Each card shows an affected service and elapsed time since its incident was repo
 Services in the same incident share the same timer.
 Cards advance every four seconds.
 
+With more than one card, a vertical position bar runs along the left edge at x=1.
+Its gray track spans rows 3–12.
+The current card lights its share of the track in white, at least one pixel.
+With 3 cards the white segment is 3 pixels tall; with 144 it is one pixel and moves every 14–15 cards.
+The card text and the strip keep the single-card layout; a single card has no bar.
+
 Short OK enters card browsing and pauses automatic changes.
-A small text marker indicates browsing mode.
+White end caps at rows 1 and 14 bracket the bar while browsing.
 The wheel changes cards in either direction and wraps at the ends.
 OK or Back leaves browsing and returns the wheel to provider selection.
 Back returns to summary only when browsing is already off.
@@ -177,8 +183,13 @@ Only overflowing names bounce. Each native animation has a `default` section.
 | Card status square, Name mode | (69, 11), size 3×3 |
 | Status square, Logo mode | (69, 6), size 3×3 |
 | Card service and duration | Independent `top_mid` alignment at x=24; y=0 and y=6 |
+| Card position bar, several cards | x=1: track rows 3–12; end caps at rows 1 and 14 while browsing |
 | History without a card | y=10 |
 | History with a card | y=12 |
+
+The position bar and the strip share the single front bitmap slot.
+With several cards that bitmap covers x=1–42 and rows 1–14 at z-index 0.
+Its area above the strip is transparent except the bar, and the card text draws above it at z-index 1.
 
 The Name-mode indicators have equal two-pixel outer vertical margins.
 Logo mode has one empty row between the refresh and status indicators.

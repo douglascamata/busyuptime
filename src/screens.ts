@@ -24,8 +24,21 @@ const STATUS_COLORS = ["#20B86A", "#FFB000", "#FF4040"];
 const LEVEL_CHARS = "abc";
 const FRONT_COLORS = "a c #20B86A\nb c #FFB000\nc c #FF4040\nA c #9AFFD5\nB c #FFFF80\nC c #FFB3B3";
 const REAR_COLORS = "a c #808080\nb c #C0C0C0\nc c #FFFFFF";
+// Card position bar: a vertical gray track at the left edge, white for the current card.
+const BAR_COLORS = "g c #4A545C\nw c #D6DEE4";
+// Column x=1 keeps the 1 px edge margin. The track spans rows 3..12; while browsing,
+// white end caps sit at rows 1 and 14, one empty row from each end of the track.
+const BAR_X = 1;
+const BAR_TOP = 1;
+const TRACK_TOP = 3;
+const TRACK_ROWS = 10;
+// Bitmap columns run from the bar to the chart's right end at x=42.
+const BAR_WIDTH = 24 + Math.floor(HISTORY_DAYS / 2) - BAR_X;
 
-interface ChartCache { row: string; x: number; y: number; el: Element }
+/** Which card is shown out of how many, and whether the user is browsing manually. */
+export interface CardPosition { index: number; count: number; browsing: boolean }
+
+interface ChartCache { row: string; x: number; y: number; bar: string; el: Element }
 const chartCache: [ChartCache | null, ChartCache | null] = [null, null];
 
 /** Trim leading/trailing unobserved days while preserving interior gaps as transparent '.'. */
@@ -52,11 +65,45 @@ function historyRow(history: History | null, now: number): string {
   return row;
 }
 
+/** Bar column from row BAR_TOP down: card i of n lights its share of the track, at least one pixel. */
+function barColumn(position: CardPosition): string {
+  const start = Math.floor(position.index * TRACK_ROWS / position.count);
+  const end = Math.max(start + 1, Math.floor((position.index + 1) * TRACK_ROWS / position.count));
+  const cap = position.browsing ? "w" : ".";
+  let track = "";
+  for (let i = 0; i < TRACK_ROWS; i++) track += i >= start && i < end ? "w" : "g";
+  const gap = ".".repeat(TRACK_TOP - BAR_TOP - 1);
+  return cap + gap + track + gap + cap;
+}
+
+/**
+ * Front chart plus the card bar at the left edge, in the single front bitmap slot.
+ * Its transparent area leaves the card text visible; text draws above at a higher z-index.
+ */
+function chartWithBar(row: string, y: number, bar: string): Element {
+  // Columns right of the bar: the strip centered at x=24, padded to the bitmap width.
+  const pad = 24 - Math.ceil(row.length / 2) - BAR_X - 1;
+  const strip = (chars: string) => ".".repeat(pad) + chars + ".".repeat(BAR_WIDTH - 1 - pad - chars.length);
+  const glow = strip(row.toUpperCase());
+  const chartRows = [glow, strip(row), glow];
+  const blank = ".".repeat(BAR_WIDTH - 1);
+  const height = y + 3 - BAR_TOP;
+  let data = `! XPM2\n${BAR_WIDTH} ${height} 9 1\n. c None\n${FRONT_COLORS}\n${BAR_COLORS}`;
+  for (let i = 0; i < height; i++) data += "\n" + (bar[i] ?? ".") + (chartRows[BAR_TOP + i - y] ?? blank);
+  return { type: "xpmbitmap", x: BAR_X, y: BAR_TOP, data, z_index: 0 };
+}
+
 /** Center known daily columns around x; omit days without data. */
-function chart(row: string, x: number, y: number, scale: 1 | 2): Element {
+function chart(row: string, x: number, y: number, scale: 1 | 2, position?: CardPosition): Element {
   const slot = scale - 1;
+  const bar = position ? barColumn(position) : "";
   const cached = chartCache[slot];
-  if (cached && cached.row === row && cached.x === x && cached.y === y) return cached.el;
+  if (cached && cached.row === row && cached.x === x && cached.y === y && cached.bar === bar) return cached.el;
+  if (bar) {
+    const el = chartWithBar(row, y, bar);
+    chartCache[slot] = { row, x, y, bar, el };
+    return el;
+  }
   const drawX = x - Math.ceil(row.length * scale / 2);
   let data: string;
   if (scale === 1) {
@@ -72,7 +119,7 @@ function chart(row: string, x: number, y: number, scale: 1 | 2): Element {
     data = `! XPM2\n${wide.length} 6 4 1\n. c None\n${REAR_COLORS}\n${wide}\n${wide}\n${wide}\n${wide}\n${wide}\n${wide}`;
   }
   const el: Element = { type: "xpmbitmap", x: drawX, y, data };
-  chartCache[slot] = { row, x, y, el };
+  chartCache[slot] = { row, x, y, bar, el };
   return el;
 }
 
@@ -179,6 +226,9 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
     const row = historyRow(history, now);
     const service = !pending && current ? current.affected[cardIndex] : undefined;
     const card = service ? incidentCard(service, now) : null;
+    const cards = card ? current!.affected.length : 0;
+    // Several cards add the position bar at the left edge; the card layout stays the same.
+    const position: CardPosition | undefined = cards > 1 ? { index: cardIndex, count: cards, browsing } : undefined;
     const counted = hasIssues && provider.unit;
     const header = counted ? countText : label === CHECKING ? "CHECKING..." : label;
     const lines = card ? [card.name, card.duration] : header.length > 11 ? header.split(" ") : [header];
@@ -189,8 +239,8 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
     const backY = card ? 51 : 37;
     const panel = rect(48, 0, 24, 16, "#182129FF");
     panel.z_index = 0;
-    front.push(chart(row, 24, lines.length > 1 ? 12 : 10, 1),
-      text(counted ? "!" : browsing && card ? "|" : demo ? "DEMO" : "", counted ? countX : browsing ? 0 : 49, counted ? 1 : 0, counted ? color + "FF" : WHITE),
+    front.push(chart(row, 24, lines.length > 1 ? 12 : 10, 1, position),
+      text(counted ? "!" : demo ? "DEMO" : "", counted ? countX : 49, counted ? 1 : 0, counted ? color + "FF" : WHITE),
       panel);
     if (!demo) front.push(showName ? providerName(provider, 1, 48, 5) : image(provider.id, 52, 0));
     for (let r = 0; r < lines.length; r++) {
