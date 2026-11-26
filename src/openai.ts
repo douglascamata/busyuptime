@@ -1,7 +1,7 @@
 import type { History } from "./status.ts";
 import type { LiveResult } from "./providers.ts";
 import { fetchSummaryWithHistory } from "./statuspage.ts";
-import { checkSize, IncompleteResponse, retry, stream } from "./transport.ts";
+import { checkSize, stream } from "./transport.ts";
 
 /** Extract component names from an Atom entry's <summary> without regexes or full-entry splits. */
 function parseAtomComponents(part: string): { name: string }[] {
@@ -28,42 +28,41 @@ export async function fetchOpenAI(base: string, now: number, stopped: () => bool
   const data = await fetchSummaryWithHistory(base, now, stopped, etag, cached);
   const incidents = data.summary.incidents;
   if (!data.unchanged && incidents.length) {
-    await retry(async () => {
-      for (let i = 0; i < incidents.length; i++) incidents[i].components = undefined;
-      let entry = "";
-      let sawFeedEnd = false;
-      const complete = await stream(base + "/history.atom", chunk => {
-        entry += chunk;
-        let pos = 0;
-        let end: number;
-        while ((end = entry.indexOf("</entry>", pos)) !== -1) {
-          const open = entry.indexOf("<entry>", pos);
-          const partStart = open !== -1 && open < end ? open : pos;
-          const part = entry.slice(partStart, end);
-          const incident = incidents.find(item => part.includes("/incidents/" + item.id + "<"));
-          if (incident) {
-            incident.components = parseAtomComponents(part);
-            checkSize(JSON.stringify(incidents).length, 4096);
-            // Complete active entries are sufficient; older entries add no live data.
-            if (incidents.every(item => item.components)) return true;
-          }
-          pos = end + 8;
+    // The incidents API lists no components; only Atom entries mark an incident as complete.
+    for (let i = 0; i < incidents.length; i++) incidents[i].components = undefined;
+    let entry = "";
+    let sawFeedEnd = false;
+    const complete = await stream(base + "/history.atom", chunk => {
+      entry += chunk;
+      let pos = 0;
+      let end: number;
+      while ((end = entry.indexOf("</entry>", pos)) !== -1) {
+        const open = entry.indexOf("<entry>", pos);
+        const partStart = open !== -1 && open < end ? open : pos;
+        const part = entry.slice(partStart, end);
+        const incident = incidents.find(item => part.includes("/incidents/" + item.id + "<"));
+        if (incident) {
+          incident.components = parseAtomComponents(part);
+          checkSize(JSON.stringify(incidents).length, 4096);
+          // Complete active entries are sufficient; older entries add no live data.
+          if (incidents.every(item => item.components)) return true;
         }
-        if (pos) entry = entry.slice(pos);
-        const nextOpen = entry.indexOf("<entry>");
-        if (nextOpen > 0) {
-          entry = entry.slice(nextOpen);
-        } else if (nextOpen === -1) {
-          if (entry.includes("</feed>")) sawFeedEnd = true;
-          if (entry.length > 16) entry = entry.slice(-16);
-        }
-        checkSize(entry.length, 16_384);
-      }, stopped);
-      if (!complete) {
-        if (entry.includes("</feed>")) sawFeedEnd = true;
-        throw sawFeedEnd ? new Error("Missing active entry") : new IncompleteResponse("Incomplete feed");
+        pos = end + 8;
       }
-    });
+      if (pos) entry = entry.slice(pos);
+      const nextOpen = entry.indexOf("<entry>");
+      if (nextOpen > 0) {
+        entry = entry.slice(nextOpen);
+      } else if (nextOpen === -1) {
+        if (entry.includes("</feed>")) sawFeedEnd = true;
+        if (entry.length > 16) entry = entry.slice(-16);
+      }
+      checkSize(entry.length, 16_384);
+    }, stopped);
+    if (!complete) {
+      if (entry.includes("</feed>")) sawFeedEnd = true;
+      throw new Error(sawFeedEnd ? "Missing active entry" : "Incomplete feed");
+    }
   }
   return { summary: data.summary, history: data.history, etag: data.etag };
 }

@@ -1,4 +1,4 @@
-export const [ALL_UP, ISSUES, CHECKING, OFFLINE, STALE] = ["ALL UP", "ISSUES", "CHECKING", "OFFLINE", "STALE"];
+export const [ALL_UP, ISSUES, CHECKING] = ["ALL UP", "ISSUES", "CHECKING"];
 export const DAY_MS = 86_400_000;
 // One daily column, with four pixels of padding around the front chart.
 export const HISTORY_DAYS = 39;
@@ -67,10 +67,19 @@ export function mergeHistory(old: History | null, fresh: History, now: number): 
   return history;
 }
 
-export function summaryLabel(current: Current | null, now: number, liveMs = 5 * 60_000): string {
+/** Saved status keeps its label; age only adds the amber stale marker. */
+export function summaryLabel(current: Current | null): string {
   if (!current) return CHECKING;
-  if (now - current.checkedAt >= Math.max(STALE_MS, 3 * liveMs)) return STALE;
   return current.level === 0 ? ALL_UP : ISSUES;
+}
+
+/** Last successful check is older than max(15 min, 3 live intervals). */
+export function staleAt(current: Current, liveMs = 5 * 60_000): number {
+  return current.checkedAt + Math.max(STALE_MS, 3 * liveMs);
+}
+
+export function isStale(current: Current | null, now: number, liveMs = 5 * 60_000): boolean {
+  return !!current && now >= staleAt(current, liveMs);
 }
 
 export interface Summary {

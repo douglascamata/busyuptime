@@ -1,6 +1,6 @@
 import { id as APP } from "./appmeta/manifest.json";
 import { providers, normalize, type LiveResult, type Provider } from "./providers.ts";
-import { ALL_UP, ISSUES, CHECKING, OFFLINE, DAY_MS, STALE_MS, utcDay, applySummary, touchCurrent, mergeHistory, summaryLabel, encodeDays, decodeDays, type Current, type History } from "./status.ts";
+import { ALL_UP, ISSUES, CHECKING, DAY_MS, utcDay, applySummary, touchCurrent, mergeHistory, summaryLabel, staleAt, isStale, encodeDays, decodeDays, type Current, type History } from "./status.ts";
 import { screenElements } from "./screens.ts";
 import { abortActiveStream, json, setDrawWait } from "./transport.ts";
 import { refreshInterval, type ProviderSettings, type RefreshSettings } from "./refresh.ts";
@@ -18,6 +18,7 @@ function main(): void {
   let emptyLabel = CHECKING;
   let selected = 0;
   let showName = false;
+  let debug = false;
   let summaryIndex = 0;
   let details = false;
   let browsing = false;
@@ -37,22 +38,22 @@ function main(): void {
 
   setDrawWait(() => drawDone);
 
-  const labelAt = (state: State | undefined, now: number) =>
-    state ? state.fails ? OFFLINE : summaryLabel(state.current, now, state.liveMs) : emptyLabel;
+  const labelAt = (state: State | undefined) =>
+    state ? summaryLabel(state.current) : emptyLabel;
 
-  function attentionAt(now: number, confirmed = false): State[] {
+  function attentionAt(confirmed = false): State[] {
     const out: State[] = [];
     for (let i = 0; i < states.length; i++) {
       const s = states[i];
-      const lbl = labelAt(s, now);
+      const lbl = labelAt(s);
       if (confirmed ? lbl === ISSUES : lbl !== ALL_UP) out.push(s);
     }
     return out;
   }
 
-  function visibleAt(now: number, att?: State[]): State | undefined {
+  function visibleAt(att?: State[]): State | undefined {
     if (details) return states[selected];
-    const items = att ?? attentionAt(now);
+    const items = att ?? attentionAt();
     if (items.length) return items[summaryIndex % items.length];
     let oldest = states[0];
     for (let i = 1; i < states.length; i++) {
@@ -61,9 +62,9 @@ function main(): void {
     return oldest;
   }
 
-  function cardCountAt(now: number): number {
+  function cardCountAt(): number {
     const state = states[selected];
-    const status = labelAt(state, now);
+    const status = labelAt(state);
     return state?.current && (demo || status === ALL_UP || status === ISSUES) ? state.current.affected.length : 0;
   }
 
@@ -74,14 +75,14 @@ function main(): void {
     let nextAt = (utcDay(now) + 1) * DAY_MS;
     for (let i = 0; i < states.length; i++) {
       const s = states[i];
-      if (!s.fails && s.current) {
-        const staleAt = s.current.checkedAt + Math.max(STALE_MS, 3 * s.liveMs);
-        if (staleAt > now && staleAt < nextAt) nextAt = staleAt;
+      if (s.current) {
+        const at = staleAt(s.current, s.liveMs);
+        if (at > now && at < nextAt) nextAt = at;
       }
     }
     if (details) {
       const s = states[selected];
-      const status = labelAt(s, now);
+      const status = labelAt(s);
       const svc = s?.current && (status === ALL_UP || status === ISSUES) ? s.current.affected[cardIndex] : undefined;
       if (svc && svc.endedAt === undefined) {
         const elapsed = Math.max(0, now - svc.startedAt);
@@ -104,15 +105,15 @@ function main(): void {
           if (displayCleared) { previous = {}; displayCleared = false; }
           const now = Date.now();
           if (demo && states[0]?.current) states[0].current.checkedAt = now;
-          const att = details ? undefined : attentionAt(now);
-          const state = visibleAt(now, att);
-          const stateLabel = labelAt(state, now);
+          const att = details ? undefined : attentionAt();
+          const state = visibleAt(att);
+          const stateLabel = labelAt(state);
           let page = "";
           if (!details && stateLabel === ISSUES && att) {
             let confirmedCount = 0;
             let confirmedPos = 0;
             for (let i = 0; i < att.length; i++) {
-              if (labelAt(att[i], now) === ISSUES) {
+              if (labelAt(att[i]) === ISSUES) {
                 confirmedCount++;
                 if (att[i] === state) confirmedPos = confirmedCount;
               }
@@ -130,6 +131,8 @@ function main(): void {
             demo, cardIndex, browsing, states.length, showName,
             refreshing,
             page,
+            debug,
+            !demo && !!state && isStale(state.current, now, state.liveMs),
           );
           const next: Record<string, string> = {};
           const changedJson: string[] = [];
@@ -159,7 +162,7 @@ function main(): void {
       done?.();
       if (cardTimer !== undefined) { clearTimeout(cardTimer); cardTimer = undefined; }
       const now = Date.now();
-      if (!stopped && (details ? !browsing && cardCountAt(now) > 1 : attentionAt(now).length > 1)) {
+      if (!stopped && (details ? !browsing && cardCountAt() > 1 : attentionAt().length > 1)) {
         cardTimer = setTimeout(() => { if (details) cardIndex++; else summaryIndex++; void draw(); }, 4000);
       }
       scheduleFreshness(now);
@@ -264,19 +267,18 @@ function main(): void {
 
   const unbind = listen("input", event => {
     if (stopped || (!states.length && event.key !== "back")) return;
-    const now = Date.now();
     if (event.key === "encoder") {
-      if (browsing && cardCountAt(now)) { cardIndex += event.delta; void draw(); }
+      if (browsing && cardCountAt()) { cardIndex += event.delta; void draw(); }
       else if (details) {
         const next = (selected + event.delta + states.length) % states.length;
         if (next !== selected) cardIndex = 0;
         selected = next;
         void draw();
-      } else if (attentionAt(now, true).length) {
-        const items = attentionAt(now);
+      } else if (attentionAt(true).length) {
+        const items = attentionAt();
         for (let left = items.length; left--;) {
           summaryIndex = (summaryIndex + event.delta + items.length) % items.length;
-          if (labelAt(items[summaryIndex], now) === ISSUES) break;
+          if (labelAt(items[summaryIndex]) === ISSUES) break;
         }
         void draw();
       }
@@ -285,13 +287,13 @@ function main(): void {
     if (event.action !== "short" && !(event.key === "ok" && event.action === "long" && details)) return;
     if (event.key === "start") {
       if (!details) {
-        const att = attentionAt(now);
-        if (att.length) selected = states.indexOf(visibleAt(now, att)!);
+        const att = attentionAt();
+        if (att.length) selected = states.indexOf(visibleAt(att)!);
       }
       details = !details; browsing = false; void draw();
     }
     if (event.key === "ok") {
-      if (details && event.action === "short") { browsing = !browsing && cardCountAt(now) > 0; void draw(); }
+      if (details && event.action === "short") { browsing = !browsing && cardCountAt() > 0; void draw(); }
       else void poll(true).catch(report);
     }
     if (event.key === "back") {
@@ -314,6 +316,7 @@ function main(): void {
       settings = (await json("http://localhost/api/apps/settings?app_id=" + APP, 4096, () => stopped)).values;
     } catch (error) { if (!stopped) report(error); }
     showName = settings.provider_display === "name";
+    debug = settings.debug === true;
     if (stopped) return;
     const replay = localStorage.getItem("demo-v1");
     let sample: { provider: string; at: number; summary: NonNullable<LiveResult["summary"]> } | null = null;

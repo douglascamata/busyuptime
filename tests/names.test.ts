@@ -48,7 +48,7 @@ test('packaged name animations pause at both ends, reverse their frames, and nev
 test('healthy header and incident status fit beside the provider panel and refresh indicator',()=>{
   for(const active of [false,true]) for(const showName of [false,true]) for(const refreshing of [false,true]) {
     const current={level:active?1 as const:0 as const,incidents:active?1:0,checkedAt:1000,affected:active?[{name:'API',startedAt:0}]:[]};
-    const frame=screenElements(providers[0],current,null,true,active?'ISSUES':'ALL UP',1000,false,0,false,1,showName,refreshing);
+    const frame=screenElements(providers[0],current,null,true,active?'ISSUES':'ALL UP',1000,false,0,false,1,showName,refreshing,'',true);
     const get=(id:string)=>frame.find(element=>element.id===id)!;
     const status=frame.find(element=>element.type==='image'&&element.path.includes(active?'dot-':'check-'))!;
     assert.equal(status.x,active?69:4);
@@ -87,7 +87,7 @@ test('healthy header and incident status fit beside the provider panel and refre
 test('every provider logo stays centered in its panel through incidents and refreshes',()=>{
   for(const provider of providers) for(const active of [false,true]) for(const refreshing of [false,true]) {
     const current={level:active?1 as const:0 as const,incidents:active?1:0,checkedAt:1000,affected:active?[{name:'API',startedAt:0}]:[]};
-    const frame=screenElements(provider,current,null,true,active?'ISSUES':'ALL UP',1000,false,0,false,1,false,refreshing);
+    const frame=screenElements(provider,current,null,true,active?'ISSUES':'ALL UP',1000,false,0,false,1,false,refreshing,'',true);
     const panel=frame.find(e=>e.id==='front-rectangle-0')!;
     const logo=frame.find(e=>e.type==='image'&&e.path===`images/${provider.id}.png`&&e.display==='front')!;
     assert.ok(panel.type==='rectangle','Missing provider panel');

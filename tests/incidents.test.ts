@@ -31,16 +31,17 @@ test('live parsing excludes resolved records and advances the remaining incident
   const start = Date.parse('2026-11-04T17:40:33.662Z');
   assert.deepEqual(incidentCard(current.affected[0], start + 42 * 60_000), {name:'Actions',duration:'42m'});
   assert.deepEqual(incidentCard(current.affected[0], start + 43 * 60_000), {name:'Actions',duration:'43m'});
-  const frame = screenElements(providers[0], current, history, true, summaryLabel(current, now), now);
+  const frame = screenElements(providers[0], current, history, true, summaryLabel(current), now);
   assert.ok(frame.some(e => e.type === 'text' && e.text === 'Actions'));
   assert.ok(!frame.some(e => e.type === 'text' && e.text === 'Actions' && e.scroll_rate), 'Incident cards remain static');
-  const stale = screenElements(providers[0], current, history, true, summaryLabel(current, now + 16 * 60_000), now + 16 * 60_000);
-  assert.ok(!stale.some(e => e.type === 'text' && e.text === 'Actions'), 'Stale incident ages must not appear live');
+  const stale = screenElements(providers[0], current, history, true, summaryLabel(current), now + 16 * 60_000, false, 0, false, 1, false, false, '', false, true);
+  assert.ok(stale.some(e => e.type === 'text' && e.text === 'Actions'), 'Stale data keeps its last incident cards');
+  assert.ok(stale.some(e => e.display === 'front' && e.type === 'rectangle' && e.fill_colors?.[0] === '#FFB000FF'), 'and marks them with the amber dot');
 });
 
 test('recovery replaces the card with the healthy header and keeps history centered', () => {
   const { current, history } = applySummary({ status: { indicator: 'none' }, incidents: [] }, null, now);
-  const frame = screenElements(providers[0], current, history, true, summaryLabel(current, now), now);
+  const frame = screenElements(providers[0], current, history, true, summaryLabel(current), now);
   assert.equal(current.affected.length, 0);
   assert.ok(frame.some(e => e.type === 'xpmbitmap' && e.display === 'front' && e.x === 23 && e.y === 10));
   assert.ok(frame.some(e => e.type === 'xpmbitmap' && e.display === 'back' && e.x === 52 && e.y === 37));

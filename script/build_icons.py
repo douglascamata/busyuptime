@@ -15,8 +15,8 @@ shapes = {
 variants = [
     ('check','20B86A',1), ('check','FFFFFF',2),
     ('alert','FFB000',1), ('alert','FF4040',1), ('alert','FFFFFF',2),
-    ('unknown','FFB000',1), ('unknown','FFFFFF',2), ('unknown','FFFFFF',3),
-    ('error','FF4040',1), ('error','98A4AD',1), ('error','FFFFFF',2), ('error','FFFFFF',3),
+    ('unknown','FFFFFF',2), ('unknown','FFFFFF',3),
+    ('error','98A4AD',1), ('error','FFFFFF',3),
 ]
 for color in ['FFB000', 'FF4040']:
     Image.new('RGBA', (3, 3), '#' + color).save(folder / f'dot-{color}.png')

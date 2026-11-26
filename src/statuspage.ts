@@ -11,7 +11,8 @@ export async function fetchSummary(base: string, now: number, stopped: () => boo
 
 export async function fetchSummaryWithHistory(base: string, now: number, stopped: () => boolean, etag?: string, cached?: History | null): Promise<{ summary: { status: { indicator: string }; incidents: Incident[] }; history: History; etag?: string; unchanged?: boolean }> {
   const status = await json(base + "/api/v2/status.json", 1024, stopped);
-  const data = await readIncidents(base + "/api/v2/incidents.json", now, stopped, true, cached, etag);
+  // OpenAI is the only caller; its incomplete responses fail the check without an immediate retry.
+  const data = await readIncidents(base + "/api/v2/incidents.json", now, stopped, true, cached, etag, 1);
   return {
     summary: { status: status.status, incidents: data.incidents },
     history: data.history,

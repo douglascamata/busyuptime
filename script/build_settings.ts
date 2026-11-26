@@ -25,6 +25,10 @@ const schema = {
       description: 'Front history panel. Reopen Uptime to apply.', default: 'logo',
       options: [{ value: 'logo', label: 'Logo' }, { value: 'name', label: 'Name' }],
     },
+    debug: {
+      type: 'boolean', label: 'Debug mode', default: false,
+      description: 'Show the refresh marker during checks. Reopen Uptime to apply.',
+    },
     refresh: {
       type: 'group', label: 'Global refresh', description: 'Default intervals. Reopen Uptime to apply.',
       fields: { live: interval('live'), history: interval('history') },

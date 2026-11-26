@@ -237,7 +237,7 @@ test('OpenAI rejects a truncated active entry even when its summary is complete'
   finally {globalThis.fetch=original;}
 });
 
-test('OpenAI retries each failed download independently and discards partial component names', async () => {
+test('OpenAI rejects a cut-off incident list or Atom feed without retrying, then recovers on the next check', async () => {
   const original=globalThis.fetch;
   const incident=(id:string)=>({id,name:'Issue',status:'monitoring',impact:'minor',created_at:'2026-11-04T12:00:00Z'});
   const entry=(id:string,name:string)=>`<entry><id>https://status.openai.com/incidents/${id}</id><summary><li>${name} (Degraded)</li></summary></entry>`;
@@ -252,9 +252,13 @@ test('OpenAI retries each failed download independently and discards partial com
     return chunks('<feed>'+entry('b','Codex')+entry('a','File uploads')+'</feed>',17);
   };
   try {
+    await assert.rejects(providers[1].read(providers[1].base,now,()=>false),/Incomplete incidents/);
+    assert.deepEqual(calls,['/api/v2/status.json','/api/v2/incidents.json']);
+    await assert.rejects(providers[1].read(providers[1].base,now,()=>false),/Incomplete feed/);
+    assert.deepEqual(calls.slice(2),['/api/v2/status.json','/api/v2/incidents.json','/history.atom']);
     const result=await providers[1].read(providers[1].base,now,()=>false);
     assert.deepEqual(result.summary!.incidents.map(i=>i.components),[[{name:'File uploads'}],[{name:'Codex'}]]);
-    assert.deepEqual(calls,['/api/v2/status.json','/api/v2/incidents.json','/api/v2/incidents.json','/history.atom','/history.atom']);
+    assert.deepEqual(calls.slice(5),['/api/v2/status.json','/api/v2/incidents.json','/history.atom']);
   } finally {globalThis.fetch=original;}
 });
 
@@ -305,7 +309,7 @@ test('IncidentStream and SummaryStream accept null values for discarded fields',
   assert.equal(sumItems.length, 1);
 });
 
-test('OpenAI does not immediately retry a complete Atom feed missing an active entry', async () => {
+test('OpenAI rejects a complete Atom feed missing an active entry', async () => {
   const original = globalThis.fetch;
   let atomCalls = 0;
   const incident = { id: 'missing-id', name: 'Issue', status: 'investigating', impact: 'minor', created_at: '2026-11-04T12:00:00Z' };
@@ -318,7 +322,7 @@ test('OpenAI does not immediately retry a complete Atom feed missing an active e
   };
   try {
     await assert.rejects(providers[1].read(providers[1].base, now, () => false), /Missing active entry/);
-    assert.equal(atomCalls, 1, 'A complete </feed> without the entry must not trigger immediate retries');
+    assert.equal(atomCalls, 1);
   } finally { globalThis.fetch = original; }
 });
 

@@ -67,7 +67,7 @@ test('compiled app handles navigation, failure, backoff, and quit without blanki
   offline=true;
   listener({key:'ok',action:'short'});
   await settle();
-  assert.ok([...elements.values()].some(e=>e.text==='OFFLINE'));
+  assert.ok([...elements.values()].some(e=>e.text==='ALL UP'),'A failed check keeps the last status');
   assert.ok([...timers.values()].some(timer=>timer.ms>=29_900 && timer.ms<=30_000),'Failed polls must back off');
   listener({key:'back',action:'short'});
   await settle();

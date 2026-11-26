@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mergeHistory, applySummary, utcDay, dailyDots, summaryLabel, sanitizeName } from "../src/status.ts";
+import { mergeHistory, applySummary, utcDay, dailyDots, summaryLabel, isStale, sanitizeName } from "../src/status.ts";
 import { screenElements } from "../src/screens.ts";
 import { providers } from "../src/providers.ts";
 import { refreshInterval } from "../src/refresh.ts";
 
 test('freshness follows the selected live interval, with the existing 15-minute minimum',()=>{
   const current={level:0 as const,incidents:0,affected:[],checkedAt:0};
-  assert.equal(summaryLabel(current,59*60000,60*60000),'ALL UP');
-  assert.equal(summaryLabel(current,180*60000,60*60000),'STALE');
-  assert.equal(summaryLabel(current,14*60000,60000),'ALL UP');
-  assert.equal(summaryLabel(current,15*60000,60000),'STALE');
+  assert.equal(isStale(current,179*60000,60*60000),false);
+  assert.equal(isStale(current,180*60000,60*60000),true);
+  assert.equal(isStale(current,14*60000,60000),false);
+  assert.equal(isStale(current,15*60000,60000),true);
+  assert.equal(isStale(null,15*60000,60000),false);
 });
 const now = Date.parse("2026-01-02T12:00:00Z");
 
@@ -37,11 +38,12 @@ test("an active incident counts even when overall status says operational", () =
   assert.deepEqual(dailyDots(result.history, now).slice(-2), [2, 2]);
 });
 
-test("stale status never says all up; malformed status is rejected", () => {
+test("stale status keeps its last label and only gains the stale flag; malformed status is rejected", () => {
   const {current} = applySummary({status:{indicator:"none"}, incidents:[]}, null, now);
-  assert.equal(summaryLabel(current, now), "ALL UP");
-  assert.equal(summaryLabel(current, now + 16 * 60_000), "STALE");
-  assert.equal(summaryLabel(null, now), "CHECKING");
+  assert.equal(summaryLabel(current), "ALL UP");
+  assert.equal(isStale(current, now), false);
+  assert.equal(isStale(current, now + 16 * 60_000), true);
+  assert.equal(summaryLabel(null), "CHECKING");
   assert.throws(() => applySummary({status:{indicator:"surprise"},incidents:[]}, null, now));
 });
 
@@ -78,18 +80,18 @@ test("back screen avoids tiny font, mirrors history state and refresh, and align
 
   const cases: ReturnType<typeof screenElements>[] = [
     screenElements(providers[0], healthyCurrent, history, false, "ALL UP", time, false, 0, false, 5, false, false),
-    screenElements(providers[0], healthyCurrent, history, false, "ALL UP", time, false, 0, false, 5, false, true),
+    screenElements(providers[0], healthyCurrent, history, false, "ALL UP", time, false, 0, false, 5, false, true, "", true),
     screenElements(providers[0], activeCurrent, history, false, "ISSUES", time, false, 0, false, 5, false, false, "1/2"),
     screenElements(undefined, null, null, false, "CHECKING", time, false, 0, false, 0, false, false),
-    screenElements(providers[0], healthyCurrent, history, false, "STALE", time, false, 0, false, 5, false, false),
-    screenElements(providers[0], null, null, false, "OFFLINE", time, false, 0, false, 5, false, false),
+    screenElements(providers[0], healthyCurrent, history, false, "ALL UP", time, false, 0, false, 5, false, false, "", false, true),
+    screenElements(providers[0], activeCurrent, history, false, "ISSUES", time, false, 0, false, 5, false, false, "", false, true),
     screenElements(undefined, null, null, false, "OFF", time, false, 0, false, 0, false, false),
     screenElements(providers[0], healthyCurrent, history, true, "ALL UP", time, false, 0, false, 5, false, false),
-    screenElements(providers[0], activeCurrent, history, true, "ISSUES", time, false, 0, true, 5, false, true),
+    screenElements(providers[0], activeCurrent, history, true, "ISSUES", time, false, 0, true, 5, false, true, "", true),
     screenElements(providers[3], futbolCurrent, history, true, "ISSUES", time, false, 0, false, 5, false, false),
-    screenElements(providers[0], null, null, true, "CHECKING", time, false, 0, false, 5, false, true),
-    screenElements(providers[0], healthyCurrent, history, true, "STALE", time, false, 0, false, 5, false, false),
-    screenElements(providers[0], null, null, true, "OFFLINE", time, false, 0, false, 5, false, false),
+    screenElements(providers[0], null, null, true, "CHECKING", time, false, 0, false, 5, false, true, "", true),
+    screenElements(providers[0], healthyCurrent, history, true, "ALL UP", time, false, 0, false, 5, false, false, "", false, true),
+    screenElements(providers[0], activeCurrent, history, true, "ISSUES", time, false, 0, false, 5, false, false, "", false, true),
   ];
 
   for (const frame of cases) {
@@ -105,24 +107,45 @@ test("back screen avoids tiny font, mirrors history state and refresh, and align
   const futbolHistory = cases[9];
   assert.ok(futbolHistory.some(e => e.display === "back" && e.type === "text" && e.text === "3 IPs"));
 
-  // History without a card aligns ALL UP, STALE, OFFLINE, and CHECKING headers at y = 2.
-  for (const frame of [cases[7], cases[10], cases[11], cases[12]]) {
+  // History without a card aligns ALL UP, CHECKING, and stale ALL UP headers at y = 2.
+  for (const frame of [cases[7], cases[10], cases[11]]) {
     const header = frame.find(e => e.id === "front-text-1")!;
     assert.ok(header.type === "text");
     assert.equal(header.y, 2, `Expected y=2 for front history header "${header.text}"`);
   }
 
-  // State icons: OFFLINE uses red X, STALE uses amber ?, OFF uses muted X, CHECKING has ellipsis.
-  assert.ok(cases[5].some(e => e.display === "front" && e.type === "image" && e.path === "images/error-FF4040-1.png"));
-  assert.ok(cases[5].some(e => e.display === "back" && e.type === "image" && e.path === "images/error-FFFFFF-3.png"));
-  assert.ok(cases[4].some(e => e.display === "front" && e.type === "image" && e.path === "images/unknown-FFB000-1.png"));
+  // Stale data keeps its status icon, name, and cards, and adds the amber 3×3 dot at (69, 2).
+  const amber = (frame: ReturnType<typeof screenElements>) => frame.find(e => e.display === "front" && e.type === "rectangle" && e.fill_colors?.[0] === "#FFB000FF");
+  for (const frame of [cases[4], cases[5], cases[11], cases[12]]) {
+    const dot = amber(frame);
+    assert.ok(dot?.type === "rectangle");
+    assert.deepEqual([dot.x, dot.y, dot.width, dot.height], [69, 2, 3, 3]);
+  }
+  for (const frame of [cases[0], cases[2], cases[7], cases[8]]) assert.ok(!amber(frame), "Fresh data has no stale dot");
+  assert.ok(cases[4].some(e => e.display === "front" && e.type === "image" && e.path === "images/check-20B86A-1.png"));
+  assert.ok(cases[4].some(e => e.display === "back" && e.type === "text" && e.text === "OLD 20:00 UTC - OK RETRY"));
+  assert.ok(cases[5].some(e => e.display === "front" && e.type === "text" && e.text === "GitHub"));
+  assert.ok(cases[11].some(e => e.display === "back" && e.type === "text" && e.text === "OLD 20:00 UTC - HOLD OK"));
+  assert.ok(cases[11].some(e => e.display === "back" && e.type === "text" && e.text === "OLD" && e.align === "top_right" && e.font === "small" && e.x === 146));
+  assert.ok(cases[12].some(e => e.display === "front" && e.type === "text" && e.text === "API"), "Stale data keeps incident cards");
+  assert.ok(cases[12].some(e => e.display === "back" && e.type === "text" && e.text === "OLD 20:00 UTC - HOLD OK"));
+  // The debug refresh marker takes the same spot while a check runs.
+  const refreshingStale = screenElements(providers[0], healthyCurrent, history, true, "ALL UP", time, false, 0, false, 5, false, true, "", true, true);
+  assert.ok(!amber(refreshingStale));
+  assert.ok(refreshingStale.some(e => e.display === "front" && e.type === "rectangle" && e.fill_colors?.[0] === "#409CFFFF"));
+  assert.ok(!refreshingStale.some(e => e.display === "back" && e.type === "text" && e.text === "OLD"), "The rear OLD badge yields to the debug square");
   assert.ok(cases[6].some(e => e.display === "front" && e.type === "image" && e.path === "images/error-98A4AD-1.png"));
   assert.ok(cases[6].some(e => e.display === "back" && e.type === "image" && e.path === "images/error-FFFFFF-3.png"));
   assert.ok(cases[3].some(e => e.display === "front" && e.type === "text" && e.text === "CHECKING..."));
   assert.ok(cases[3].some(e => e.display === "back" && e.type === "text" && e.text === "LOADING..."));
   assert.ok(cases[10].some(e => e.display === "front" && e.type === "text" && e.text === "CHECKING..."));
   assert.ok(cases[10].some(e => e.display === "back" && e.type === "rectangle" && e.fill_colors?.[0] === "#D6DEE4FF"));
-  assert.ok(cases[12].some(e => e.display === "front" && e.type === "image" && e.path === "images/error-FF4040-1.png"));
-  assert.ok(cases[12].some(e => e.display === "back" && e.type === "text" && e.text === "Offline"));
-  assert.ok(cases[12].some(e => e.display === "back" && e.type === "text" && e.text === "HOLD OK TO REFRESH"));
+  // Refresh markers are debug-only; the text still reports the check.
+  for (const frame of [
+    screenElements(providers[0], healthyCurrent, history, false, "ALL UP", time, false, 0, false, 5, false, true),
+    screenElements(providers[0], null, null, true, "CHECKING", time, false, 0, false, 5, false, true),
+  ]) {
+    assert.ok(!frame.some(e => e.type === "rectangle" && (e.fill_colors?.[0] === "#409CFFFF" || e.fill_colors?.[0] === "#D6DEE4FF")));
+    assert.ok(frame.some(e => e.type === "text" && e.text === "REFRESHING..."));
+  }
 });

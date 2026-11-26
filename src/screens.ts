@@ -2,7 +2,7 @@ import type { DisplayElements } from "@busy-app/busy-lib";
 // IDs belong to the final slots, not the intermediate drawing elements.
 type Unslotted<T> = T extends unknown ? Omit<T, "id"> : never;
 type Element = Unslotted<DisplayElements["elements"][number]>;
-import { ALL_UP, ISSUES, CHECKING, OFFLINE, STALE, HISTORY_DAYS, utcDay, incidentCard, type Current, type History } from "./status.ts";
+import { ALL_UP, ISSUES, CHECKING, HISTORY_DAYS, utcDay, incidentCard, type Current, type History } from "./status.ts";
 
 import type { Provider } from "./providers.ts";
 type DisplayProvider = Pick<Provider, "id" | "name" | "unit">;
@@ -10,6 +10,8 @@ import motion from "./name_motion.json" with { type: "json" };
 import unitWidths from "./unit_widths.json" with { type: "json" };
 
 const WHITE = "#D6DEE4FF";
+const BLUE = "#409CFFFF";
+const AMBER = "#FFB000FF";
 
 function text(value: string, x: number, y: number, color = WHITE, font: "tiny" | "small" | "normal" | "bold" = "tiny"): Extract<Element, { type: "text" }> {
   return { type: "text", text: value, font, color, x, y };
@@ -79,13 +81,20 @@ function image(name: string, x: number, y: number): Element {
 }
 
 function statusIcon(label: string, color: string, x: number, y: number, scale: number): Element {
-  const shape = label === ALL_UP ? "check" : label === ISSUES ? "alert" : label === OFFLINE || label === "OFF" ? "error" : "unknown";
+  const shape = label === ALL_UP ? "check" : label === ISSUES ? "alert" : label === "OFF" ? "error" : "unknown";
   return image(shape + "-" + color.slice(1) + "-" + scale, x, y);
 }
 
 /** Frames and font data stay outside the JS heap; fitting labels play only once. */
 function providerName(provider: DisplayProvider, side: number, x: number, y: number): Element {
   return { type: "animation", path: `animations/${provider.id}-${side}.anim`, x, y, loop: !!((motion as Record<string, number>)[provider.id] & side) };
+}
+
+/** Rear history corner label; firmware status icons cover the rear from x≈149. Yields to the debug refresh square. */
+function oldBadge(show: boolean): Element {
+  const badge = text(show ? "OLD" : "", 146, 7, WHITE, "small");
+  badge.align = "top_right";
+  return badge;
 }
 
 const EMPTY: readonly Element[] = [
@@ -107,15 +116,18 @@ const TYPE_GROUP: Record<string, number> = {
 const FRONT_COUNTS = [3, 2, 1, 2, 1];
 const BACK_COUNTS = [4, 1, 1, 2, 1];
 
-export function screenElements(provider: DisplayProvider | undefined, current: Current | null, history: History | null, details: boolean, label: string, now: number, demo = false, cardIndex = 0, browsing = false, total = 1, showName = false, refreshing = false, page = ""): DisplayElements["elements"] {
+export function screenElements(provider: DisplayProvider | undefined, current: Current | null, history: History | null, details: boolean, label: string, now: number, demo = false, cardIndex = 0, browsing = false, total = 1, showName = false, refreshing = false, page = "", debug = false, stale = false): DisplayElements["elements"] {
   const hasIssues = label === ISSUES;
-  const stale = label !== ALL_UP && !hasIssues;
+  // No saved status yet (CHECKING) or providers disabled (OFF).
+  const pending = label !== ALL_UP && !hasIssues;
   const count = current?.incidents ?? 0;
   const countText = `${count} ${provider?.unit ?? "incident"}${count === 1 ? "" : "s"}`;
-  const color = stale ? "#D6DEE4" : STATUS_COLORS[current!.level];
-  const iconColor = label === OFFLINE ? "#FF4040" : label === STALE ? "#FFB000" : label === "OFF" ? "#98A4AD" : color;
+  const color = pending ? "#D6DEE4" : STATUS_COLORS[current!.level];
+  const iconColor = label === "OFF" ? "#98A4AD" : color;
   const secondary = "#98A4ADFF";
   const hhmm = current ? new Date(current.checkedAt).toISOString().slice(11, 16) : "";
+  const oldText = `OLD ${hhmm} UTC`;
+  const marker = refreshing && debug;
   const front: Element[] = [];
   const back: Element[] = [];
 
@@ -141,28 +153,31 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
     const heading = label === ALL_UP ? "All clear"
       : hasIssues ? summaryText
       : label === "OFF" ? "Disabled"
-      : label === CHECKING ? "Checking..." : label === STALE ? "Status old" : "Offline";
+      : "Checking...";
     const info = hasIssues ? count ? countText : "Service issue"
       : label === ALL_UP ? `${total} enabled`
       : label === "OFF" ? "Enable in Setup"
-      : provider?.name ?? (label === CHECKING ? "Fetching status" : "Check Wi-Fi");
+      : provider?.name ?? "Fetching status";
     const footer = label === "OFF" ? ""
       : refreshing ? (hhmm ? "REFRESHING..." : "LOADING...")
       : label === CHECKING ? "LOADING..."
-      : label === STALE || label === OFFLINE ? (hhmm ? `${hhmm} UTC - OK RETRY` : "CHECK WI-FI - OK RETRY")
+      : stale ? `${oldText} - OK RETRY`
       : hhmm ? `CHECKED ${hhmm} UTC` : "LOADING...";
     back.push(text(demo ? "UPTIME DEMO" : title, 8, 7, secondary, "small"),
       logo ? image(logo, 10, 27) : statusIcon(label, "#FFFFFF", 8, 25, 3),
       text(heading, 40, 23, WHITE, "bold"),
       text(info, 40, 39, secondary, "normal"),
       text(footer, 8, 61, secondary, "small"));
-    if (refreshing) {
-      front.push(rect(69, 2, 3, 3, "#409CFFFF"));
+    // Debug-only refresh markers; the footer text still reports refreshing.
+    if (marker) {
+      front.push(rect(69, 2, 3, 3, BLUE));
       back.push(rect(146, 8, 6, 6, WHITE));
+    } else if (stale) {
+      front.push(rect(69, 2, 3, 3, AMBER));
     }
   } else if (provider) {
     const row = historyRow(history, now);
-    const service = !stale && current ? current.affected[cardIndex] : undefined;
+    const service = !pending && current ? current.affected[cardIndex] : undefined;
     const card = service ? incidentCard(service, now) : null;
     const counted = hasIssues && provider.unit;
     const header = counted ? countText : label === CHECKING ? "CHECKING..." : label;
@@ -189,31 +204,26 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
     const backStatus = counted ? countText
       : label === ALL_UP ? "All clear"
       : hasIssues ? count ? countText : "Service issue"
-      : label === CHECKING ? "Checking..."
-      : label === STALE ? "Status old" : "Offline";
+      : "Checking...";
     const backNote = refreshing ? "REFRESHING..."
       : label === CHECKING ? "LOADING..."
-      : label === STALE || label === OFFLINE ? "HOLD OK TO REFRESH"
+      : stale ? `${oldText} - HOLD OK`
       : checkedText;
-    const backExtra = !card && !refreshing && (label === STALE || label === OFFLINE)
-      ? (checkedText || "CHECK WI-FI")
-      : "";
     back.push(chart(row, 53, backY, 2),
-      text(demo ? "DEMO" : "", 8, 7, WHITE, "small"));
+      demo ? text("DEMO", 8, 7, WHITE, "small") : oldBadge(stale && !marker));
     if (!demo) back.push(providerName(provider, 2, 8, 7));
     back.push(image(provider.id, 113, backY - 5),
       text(card ? card.name : backStatus, card ? 14 : 8, card ? 22 : 19, WHITE, "bold"),
       text(card ? card.duration : backNote, card ? 14 : 8, card ? 35 : 53, secondary, card ? "normal" : "small"),
-      text(card ? (refreshing ? "REFRESHING..." : browsing ? "BROWSING - OK EXIT" : checkedText) : backExtra, 8, card ? 66 : 65, secondary, "small"),
+      text(card ? (refreshing ? "REFRESHING..." : browsing ? "BROWSING - OK EXIT" : stale ? `${oldText} - HOLD OK` : checkedText) : "", 8, card ? 66 : 65, secondary, "small"),
       statusIcon(label, "#FFFFFF", 133, backY - 4, 2));
     if (browsing && card) {
       back.push(rect(9, 23, 2, 10, WHITE));
-    } else if (refreshing) {
+    } else if (marker) {
       back.push(rect(146, 8, 6, 6, WHITE));
     }
-    if (refreshing) {
-      front.push(rect(69, 2, 3, 3, "#409CFFFF"));
-    }
+    if (marker) front.push(rect(69, 2, 3, 3, BLUE));
+    else if (stale) front.push(rect(69, 2, 3, 3, AMBER));
   }
   const result: DisplayElements["elements"] = new Array(18);
   fillSlots(result, 0, front, "front", FRONT_COUNTS);

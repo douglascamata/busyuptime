@@ -48,6 +48,7 @@ function app(remote:(url:string,options?:RequestInit)=>Promise<Response>, saved 
   };
 }
 const reply=(data:unknown)=>new Response(JSON.stringify(data));
+const DEBUG={debug:true};
 const healthy=(url:string)=>url.endsWith('.txt')?new Response('',{headers:{'content-length':'0'}}):url.endsWith('/public/currentevents')||url.endsWith('/public/events')||url.includes('cloud.google.com')?reply([]):url.endsWith('/status/feed/')?new Response('<rss><channel></channel></rss>'):url.endsWith('/statushistoryapi/')?new Response('<input type="hidden" class="wa-historyResult-count" value="0" />'):reply(url.endsWith('summary.json')?{status:{indicator:'none'},incidents:[]}:url.endsWith('status.json')?{status:{indicator:'none'}}:{incidents:[]});
 
 test('startup remains interactive, checks current status first, and isolates provider failures', async()=>{
@@ -81,7 +82,7 @@ test('startup remains interactive, checks current status first, and isolates pro
   releases[2](new Response('Unavailable',{status:503}));await settle();
   releases[3](reply({status:{indicator:'none'},incidents:[]}));await settle();
   initial=false;
-  assert.ok(runtime.text().includes('OFFLINE'));
+  assert.ok(runtime.text().includes('CHECKING...'),'A provider that never loaded keeps checking instead of showing Offline');
   assert.equal(runtime.errors.length,1);
   assert.ok(runtime.storage.has('history-v1'));
   assert.ok(runtime.storage.has('openai-history-v1'));
@@ -165,11 +166,12 @@ test('expired snapshots show stale immediately; live refresh preserves the persi
     if(calls.length===1)return new Promise<Response>(resolve=>release=resolve);
     return healthy(url);
   },cached(20*60000,30*60000));
-  await settle();assert.ok(runtime.text().includes('STALE'));
+  await settle();assert.ok(runtime.text().includes('ALL UP'));assert.ok(staleDot(runtime),'Old snapshots keep their status and show the amber dot');
   await runtime.input('start');await runtime.input('encoder',1);
   assert.equal(runtime.elements.get('front-animation-0').path,'animations/openai-1.anim');
   release(reply({status:{indicator:'none'},incidents:[]}));await settle();
   assert.ok(!calls.includes('https://www.githubstatus.com/api/v2/incidents.json'));
+  await runtime.input('start');assert.ok(!staleDot(runtime),'Fresh checks clear the dot');
   assert.ok(!calls.includes('https://status.claude.com/api/v2/incidents.json'));
   const saved=JSON.parse(runtime.storage.get('history-v1')!);
   assert.equal(saved.current.checkedAt,cacheTime);
@@ -236,6 +238,8 @@ test('refresh settings expose only independent jobs and provider overrides defau
   const global=schema.fields.refresh.fields;
   assert.equal(global.live.default,'5');assert.equal(global.history.default,'60');
   assert.equal(global.live.label,'Live');assert.equal(global.history.label,'History');
+  assert.equal(schema.fields.debug.type,'boolean');assert.equal(schema.fields.debug.default,false);
+  assert.equal(schema.fields.debug.label,'Debug mode');
   const providers=schema.fields.providers.fields;
   for(const id of ['openai','futbol','gcp']) assert.deepEqual(Object.keys(providers[id].fields),['enabled','live']);
   for(const id of ['github','anthropic','jira','azure']) assert.deepEqual(Object.keys(providers[id].fields),['enabled','live','history']);
@@ -299,44 +303,54 @@ function openAIDue() {
   return saved;
 }
 
-test('an incomplete live response retries immediately, preserves the cache, and leaves navigation available',async()=>{
+function githubDue() {
+  const saved=cached(60000,60000);
+  const data=JSON.parse(saved.get('history-v1')!);
+  data.current.checkedAt=cacheTime-6*60000;
+  saved.set('history-v1',JSON.stringify(data));
+  return saved;
+}
+
+test('an incomplete OpenAI live response is not retried immediately, preserves the cache, and leaves navigation available',async()=>{
   const saved=openAIDue();const calls:string[]=[];
-  let incidents=0;let release:(response:Response)=>void=()=>{};
+  let incidents=0;
   const runtime=app(async url=>{
     calls.push(url);
     if(url.endsWith('status.json'))return reply({status:{indicator:'none'}});
     incidents++;
     if(incidents===1)return new Response('{"incidents":[{"id":"partial","name":"Issue","status":"investigating","impact":"major","created_at":"2026-11-04T19:00:00Z"}');
-    return new Promise<Response>(resolve=>release=resolve);
+    return reply({incidents:[]});
   },saved);
   await settle();
-  assert.equal(incidents,2,'Second attempt must start without firing a retry timer');
-  assert.deepEqual(calls.map(url=>new URL(url).pathname),['/api/v2/status.json','/api/v2/incidents.json','/api/v2/incidents.json']);
+  assert.equal(incidents,1,'A cut-off response must not start another attempt');
+  assert.deepEqual(calls.map(url=>new URL(url).pathname),['/api/v2/status.json','/api/v2/incidents.json']);
   assert.deepEqual([...runtime.storage],[...saved],'Partial data must not be saved');
-  assert.ok(runtime.text().includes('ALL UP'),'A valid cache remains visible during retry');
+  assert.equal(runtime.errors.length,1);
+  assert.ok(runtime.text().includes('ALL UP'),'A failed check keeps the last status');
   await runtime.input('start');await runtime.input('encoder',1);
   assert.equal(runtime.elements.get('front-animation-0').path,'animations/openai-1.anim');
-  release(reply({incidents:[]}));await settle();
+  await runtime.fire(30000,true);assert.equal(incidents,2);
   const current=JSON.parse(runtime.storage.get('openai-history-v1')!).current;
-  assert.equal(current.checkedAt,cacheTime);assert.equal(current.incidents,0,'Retry must discard the first attempt’s partial records');
-  assert.deepEqual(runtime.errors,[]);
+  assert.equal(current.checkedAt,cacheTime+30000);assert.equal(current.incidents,0,'The partial records must never be published');
+  assert.equal(runtime.errors.length,1);
 });
 
-test('three incomplete live responses enter normal backoff, counted as one failed check',async()=>{
+test('incomplete OpenAI live responses enter normal backoff, one failed check each',async()=>{
   const saved=openAIDue();let incidents=0;
   const runtime=app(async url=>{
     if(url.endsWith('status.json'))return reply({status:{indicator:'none'}});
     incidents++;return new Response('{"incidents":[');
   },saved);
-  await settle();assert.equal(incidents,3);assert.ok(runtime.text().includes('OFFLINE'));
+  await settle();assert.equal(incidents,1);assert.ok(runtime.text().includes('ALL UP'),'A failed check keeps the last status');
   assert.equal(runtime.errors.length,1);assert.deepEqual([...runtime.storage],[...saved]);
-  await runtime.fire(30000,true);assert.equal(incidents,6);
+  await runtime.fire(30000,true);assert.equal(incidents,2);
   assert.equal(runtime.errors.length,2);
   assert.ok([...runtime.timers.values()].some(t=>t.ms===60000&&!t.interval),'The next failed check doubles the normal delay');
 });
 
-test('an incomplete component feed retries only the feed before publishing incident cards',async()=>{
+test('an incomplete OpenAI component feed fails the check without publishing incident cards',async()=>{
   let feeds=0;let incidents=0;let statuses=0;
+  const saved=openAIDue();
   const runtime=app(async url=>{
     if(url.endsWith('status.json')){statuses++;return reply({status:{indicator:'none'}});}
     if(url.endsWith('incidents.json')) {
@@ -344,11 +358,13 @@ test('an incomplete component feed retries only the feed before publishing incid
     }
     const feed='<feed><entry><id>https://status.openai.com/incidents/o</id><summary><![CDATA[<li>File uploads (Degraded performance)</li>]]></summary></entry>';
     return new Response(++feeds===1 ? feed.slice(0,-8) : feed+'</feed>');
-  },openAIDue());
-  await settle();assert.equal(feeds,2);assert.equal(incidents,1);assert.equal(statuses,1);
+  },saved);
+  await settle();assert.equal(feeds,1);assert.equal(incidents,1);assert.equal(statuses,1);
+  assert.deepEqual([...runtime.storage],[...saved]);assert.equal(runtime.errors.length,1);
+  await runtime.fire(30000,true);assert.equal(feeds,2);assert.equal(incidents,2);assert.equal(statuses,2);
   const current=JSON.parse(runtime.storage.get('openai-history-v1')!).current;
   assert.equal(current.incidents,1);assert.deepEqual(current.affected,[{name:'Uploads',startedAt:Date.parse('2026-11-04T19:00:00Z')}]);
-  assert.deepEqual(runtime.errors,[]);
+  assert.equal(runtime.errors.length,1);
 });
 
 test('HTTP, timeout, memory-limit, and malformed-data errors do not get an immediate retry',async()=>{
@@ -383,18 +399,17 @@ test('incomplete history retries once without changing live status or replacing 
 });
 
 test('quitting during the immediate retry prevents further requests and leaves the cache intact',async()=>{
-  const saved=openAIDue();let requests=0;let incidents=0;
+  const saved=githubDue();let requests=0;let incidents=0;
   let release:(response:Response)=>void=()=>{};let cancelled=false;
   const runtime=app(async url=>{
     requests++;
-    if(url.endsWith('status.json'))return reply({status:{indicator:'none'}});
-    if(++incidents===1)return new Response('{"incidents":[');
+    if(++incidents===1)return new Response('{"status":{"indicator":"none"},"incidents":[');
     return new Promise<Response>(resolve=>release=resolve);
   },saved);
   await settle();assert.equal(incidents,2);
   await runtime.input('back');await runtime.fire(0);
   release(new Response(new ReadableStream({cancel(){cancelled=true;}})));await settle();
-  assert.equal(requests,3);assert.ok(cancelled);assert.ok(runtime.detached());
+  assert.equal(requests,2);assert.ok(cancelled);assert.ok(runtime.detached());
   assert.equal(runtime.timers.size,0);assert.deepEqual([...runtime.storage],[...saved]);assert.deepEqual(runtime.errors,[]);
 });
 
@@ -502,38 +517,36 @@ test('football is enabled by default, retries a short body once, and keeps its c
   assert.deepEqual(runtime.errors,[]);assert.deepEqual(disabled.errors,[]);
 });
 
-test('the third incomplete-response attempt keeps saved status visible and can recover without Offline',async()=>{
-  const saved=openAIDue();let incidents=0;
+test('saved status stays visible through incomplete-response retries and failed checks',async()=>{
+  const saved=githubDue();let incidents=0;
   let release:(response:Response)=>void=()=>{};
   const runtime=app(async url=>{
-    if(url.endsWith('status.json'))return reply({status:{indicator:'none'}});
-    if(++incidents<3)return new Response('{"incidents":[');
+    if(++incidents<3)return new Response('{"status":{"indicator":"none"},"incidents":[');
     return new Promise<Response>(resolve=>release=resolve);
-  },saved,'name',{providers:Object.fromEntries(ALL_IDS.filter(id=>id!=='openai').map(id=>[id,{enabled:false}]))});
+  },saved,'name',{providers:Object.fromEntries(ALL_IDS.filter(id=>id!=='github').map(id=>[id,{enabled:false}]))});
   await settle();assert.equal(incidents,3,'Two immediate retries are allowed');
   assert.ok(runtime.text().includes('ALL UP'));assert.ok(!runtime.text().includes('OFFLINE'));
   assert.deepEqual([...runtime.storage],[...saved]);
   await runtime.input('start');await runtime.input('encoder',1);
-  assert.equal(runtime.elements.get('front-animation-0').path,'animations/openai-1.anim');
-  release(reply({incidents:[]}));await settle();
-  assert.equal(JSON.parse(runtime.storage.get('openai-history-v1')!).current.checkedAt,cacheTime);
+  assert.equal(runtime.elements.get('front-animation-0').path,'animations/github-1.anim');
+  release(reply({status:{indicator:'none'},incidents:[]}));await settle();
+  assert.equal(JSON.parse(runtime.storage.get('history-v1')!).current.checkedAt,cacheTime);
   assert.deepEqual(runtime.errors,[]);
   // A later check gets the full allowance again after this successful response.
   await runtime.input('back');await runtime.input('ok');
-  release(new Response('{"incidents":['));await settle();
-  release(new Response('{"incidents":['));await settle();
-  release(new Response('{"incidents":['));await settle();
+  release(new Response('{"status":{"indicator":"none"},"incidents":['));await settle();
+  release(new Response('{"status":{"indicator":"none"},"incidents":['));await settle();
+  release(new Response('{"status":{"indicator":"none"},"incidents":['));await settle();
   assert.equal(incidents,6);
-  assert.ok(runtime.text().includes('OFFLINE'));
+  assert.ok(runtime.text().includes('ALL UP'));assert.equal(runtime.errors.length,1);
 });
 
 test('an ordinary error during an incomplete-response retry stops immediately',async()=>{
   let incidents=0;
   const runtime=app(async url=>{
-    if(url.endsWith('status.json'))return reply({status:{indicator:'none'}});
-    return ++incidents===1?new Response('{"incidents":['):new Response('Unavailable',{status:503});
-  },openAIDue());
-  await settle();assert.equal(incidents,2);assert.ok(runtime.text().includes('OFFLINE'));
+    return ++incidents===1?new Response('{"status":{"indicator":"none"},"incidents":['):new Response('Unavailable',{status:503});
+  },githubDue());
+  await settle();assert.equal(incidents,2);assert.ok(runtime.text().includes('ALL UP'));
   assert.equal(runtime.errors.length,1);assert.ok(String(runtime.errors[0]).includes('HTTP 503'));
   assert.ok([...runtime.timers.values()].some(t=>t.ms===30000));
 });
@@ -565,7 +578,7 @@ test('provider refresh coalesces repeated holds and waits for the current reques
     calls.push(url);
     if(url.includes('githubstatus')&&url.endsWith('incidents.json'))return new Promise<Response>(resolve=>release=resolve);
     return healthy(url);
-  },cached(60000,60000));
+  },cached(60000,60000),'name',DEBUG);
   await settle();await runtime.input('start');await runtime.input('ok',undefined,'long');
   assert.equal(calls.length,2);
   for(let i=0;i<5;i++)await runtime.input('ok',undefined,'long');
@@ -582,6 +595,10 @@ test('provider refresh coalesces repeated holds and waits for the current reques
   assert.deepEqual(runtime.errors,[]);
 });
 
+function staleDot(runtime:ReturnType<typeof app>) {
+  return [...runtime.elements.values()].some(e=>e.display==='front'&&e.type==='rectangle'&&e.fill_colors[0]==='#FFB000FF');
+}
+
 function refreshLight(runtime:ReturnType<typeof app>) {
   return [...runtime.elements.values()].some(e=>e.display==='front'&&e.type==='rectangle'&&e.fill_colors[0]==='#409CFFFF');
 }
@@ -596,7 +613,7 @@ test('hold refresh shows a light without changing incident-card wheel focus',asy
     calls++;
     if(url.endsWith('summary.json'))return new Promise<Response>(resolve=>release=resolve);
     return healthy(url);
-  },saved);
+  },saved,'name',DEBUG);
   await settle();await runtime.input('start');await runtime.input('ok');
   assert.equal(calls,0,'A short tap must only toggle browsing');
   assert.equal(runtime.elements.get('front-text-0').text,'|');
@@ -613,7 +630,7 @@ test('hold refresh shows a light without changing incident-card wheel focus',asy
 
 test('a failed provider refresh clears its light and preserves the saved snapshot',async()=>{
   const saved=cached(60000,60000);let release:(response:Response)=>void=()=>{};
-  const runtime=app(async()=>new Promise<Response>(resolve=>release=resolve),saved);
+  const runtime=app(async()=>new Promise<Response>(resolve=>release=resolve),saved,'name',DEBUG);
   await settle();await runtime.input('start');await runtime.input('ok',undefined,'long');
   assert.ok(refreshLight(runtime));
   release(new Response('Unavailable',{status:503}));await settle();
@@ -656,7 +673,7 @@ test('OpenAI hold refresh publishes complete active entries without the feed tai
         },
         cancel:async()=>{cancelled++;},
       })}} as unknown as Response;
-    },saved);
+    },saved,'name',DEBUG);
     await settle();await runtime.input('start');await runtime.input('encoder',1);
     await runtime.input('ok');assert.equal(calls.length,0,'A tap must not refresh');
     await runtime.input('ok',undefined,'long');
@@ -679,9 +696,9 @@ test('OpenAI hold refresh publishes complete active entries without the feed tai
       assert.ok(!runtime.text().includes('OFFLINE'));
     } else {
       assert.deepEqual([...runtime.storage],[...saved]);
-      assert.equal(calls.length,5,'Only the cut-off feed gets three attempts; status and incidents are reused');
-      assert.equal(cancelled,3);assert.equal(runtime.errors.length,1);
-      await runtime.input('start');assert.ok(runtime.text().includes('OFFLINE'));
+      assert.equal(calls.length,3,'A cut-off feed fails the check without another attempt');
+      assert.equal(cancelled,1);assert.equal(runtime.errors.length,1);
+      await runtime.input('start');assert.ok(runtime.text().includes('ALL UP'),'A failed check keeps the last status');
     }
   });
 });
@@ -712,7 +729,7 @@ test('summary counts confirmed providers separately from incidents and the wheel
   assert.deepEqual(calls,[]);assert.deepEqual(runtime.errors,[]);
 });
 
-test('summary wheel and provider count exclude offline, stale, and disabled providers',async()=>{
+test('summary wheel counts stale and failed providers by their last issues and skips disabled ones',async()=>{
   const saved=cached(60000,60000);
   for(const key of saved.keys()) {
     const entry=JSON.parse(saved.get(key)!);
@@ -724,19 +741,22 @@ test('summary wheel and provider count exclude offline, stale, and disabled prov
   let release:(response:Response)=>void=()=>{};
   const calls:string[]=[];
   const runtime=app(async url=>{calls.push(url);return new Promise<Response>(resolve=>release=resolve);},saved,'name',{providers:{futbol:{enabled:false},jira:{enabled:false},aws:{enabled:false},azure:{enabled:false},gcp:{enabled:false}}});
-  await settle();assert.ok(runtime.text().includes('STALE'));
+  await settle();
+  assert.equal(runtime.elements.get('front-text-0').text,'UPTIME  1/3');
+  assert.equal(runtime.elements.get('front-text-1').text,'GitHub');assert.ok(staleDot(runtime),'Stale issues stay listed with the amber dot');
   await runtime.input('encoder',1);
-  assert.equal(runtime.elements.get('front-text-0').text,'UPTIME  1/2');
-  assert.equal(runtime.elements.get('front-text-1').text,'OpenAI');
+  assert.equal(runtime.elements.get('front-text-0').text,'UPTIME  2/3');
+  assert.equal(runtime.elements.get('front-text-1').text,'OpenAI');assert.ok(!staleDot(runtime));
   await runtime.input('encoder',1);
-  assert.equal(runtime.elements.get('front-text-0').text,'UPTIME  2/2');
+  assert.equal(runtime.elements.get('front-text-0').text,'UPTIME  3/3');
   assert.equal(runtime.elements.get('front-text-1').text,'Anthropic');
   release(new Response('Unavailable',{status:503}));await settle();
   release(new Response('Unavailable',{status:503}));await settle();
   await runtime.input('encoder',-1);
-  assert.equal(runtime.elements.get('front-text-0').text,'UPTIME');
-  assert.equal(runtime.elements.get('front-text-1').text,'Anthropic');
+  assert.equal(runtime.elements.get('front-text-0').text,'UPTIME  2/3');
+  assert.equal(runtime.elements.get('front-text-1').text,'OpenAI','A failed check keeps the last confirmed issue');
   await runtime.input('encoder',1);
+  assert.equal(runtime.elements.get('front-text-0').text,'UPTIME  3/3');
   assert.equal(runtime.elements.get('front-text-1').text,'Anthropic');
   assert.equal(calls.length,2,'Wheel input must only read cached state');
 });
@@ -777,7 +797,7 @@ test('history ETags survive persistence, restart, and the live step of a manual 
   const stored=JSON.parse(runtime.storage.get(key)!);
   assert.equal(stored.historyAt,cacheTime);assert.equal(stored.etag,entry.etag);
   assert.equal(stored.days,'0'.repeat(39));assert.deepEqual(stored.current,entry.current);
-  const restarted=app(remote,runtime.storage);await settle();
+  const restarted=app(remote,runtime.storage,'name',DEBUG);await settle();
   assert.equal(calls.length,1,'A revalidated cache must not immediately repeat its scheduled history check');
   await restarted.input('start');
   for(let i=0;i<4;i++)await restarted.input('encoder',1);
@@ -863,7 +883,7 @@ test('short OK on summary shows front and back refresh indicators until live che
   const runtime=app(async url=>{
     if(url.includes('githubstatus'))return new Promise<Response>(resolve=>{release=resolve;});
     return healthy(url);
-  },saved,'logo',{providers:Object.fromEntries(ALL_IDS.filter(id=>id!=='github').map(id=>[id,{enabled:false}]))});
+  },saved,'logo',{...DEBUG,providers:Object.fromEntries(ALL_IDS.filter(id=>id!=='github').map(id=>[id,{enabled:false}]))});
   await settle();
   assert.equal(refreshLight(runtime),false);
   assert.notEqual(runtime.elements.get('back-rectangle-0').fill_colors[0],'#D6DEE4FF');
@@ -875,6 +895,25 @@ test('short OK on summary shows front and back refresh indicators until live che
   await settle();
   assert.equal(refreshLight(runtime),false);
   assert.notEqual(runtime.elements.get('back-rectangle-0').fill_colors[0],'#D6DEE4FF');
+  assert.deepEqual(runtime.errors,[]);
+});
+
+test('refresh markers stay hidden unless debug mode is enabled',async()=>{
+  const saved=cached(60000,60000);
+  let release:(r:Response)=>void=()=>{};
+  const runtime=app(async url=>{
+    if(url.includes('githubstatus'))return new Promise<Response>(resolve=>{release=resolve;});
+    return healthy(url);
+  },saved,'logo',{providers:Object.fromEntries(ALL_IDS.filter(id=>id!=='github').map(id=>[id,{enabled:false}]))});
+  await settle();
+  await runtime.input('ok');
+  assert.ok(runtime.text().includes('REFRESHING...'),'The rear footer still reports the check');
+  assert.equal(refreshLight(runtime),false,'No front marker without debug mode');
+  assert.notEqual(runtime.elements.get('back-rectangle-0').fill_colors[0],'#D6DEE4FF','No rear marker without debug mode');
+  await runtime.input('start');await runtime.input('ok',undefined,'long');
+  assert.ok(runtime.text().includes('REFRESHING...'));assert.equal(refreshLight(runtime),false);
+  release(reply({status:{indicator:'none'},incidents:[]}));
+  await settle();
   assert.deepEqual(runtime.errors,[]);
 });
 

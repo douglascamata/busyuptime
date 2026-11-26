@@ -435,7 +435,7 @@ export function readSummary(url: string, now: number, stopped: () => boolean, et
   }, 3);
 }
 
-export function readIncidents(url: string, now: number, stopped: () => boolean, active = true, cached?: History | null, liveEtag?: string): Promise<{ incidents: Incident[]; history: History; unchanged?: boolean; etag?: string }> {
+export function readIncidents(url: string, now: number, stopped: () => boolean, active = true, cached?: History | null, liveEtag?: string, attempts = active ? 3 : 2): Promise<{ incidents: Incident[]; history: History; unchanged?: boolean; etag?: string }> {
   return retry(async () => {
     if (stopped()) throw new Error("Stopped");
     const sameDay = cached?.firstDay === utcDay(now) - 38;
@@ -470,5 +470,5 @@ export function readIncidents(url: string, now: number, stopped: () => boolean, 
     // Publish the validator only after the complete document has passed parsing.
     if (!active) history.etag = nextEtag;
     return { incidents, history, etag: nextEtag };
-  }, active ? 3 : 2);
+  }, attempts);
 }

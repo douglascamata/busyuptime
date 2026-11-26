@@ -3,6 +3,7 @@ type Intervals = Partial<Record<keyof typeof DEFAULT_MINUTES, string>>;
 export type ProviderSettings = Intervals & { enabled?: boolean; ignore_middle_east?: boolean };
 export interface RefreshSettings {
   provider_display?: string;
+  debug?: boolean;
   refresh?: Intervals;
   providers?: Record<string, ProviderSettings>;
 }
