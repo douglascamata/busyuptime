@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mergeHistory, applySummary, utcDay, dailyDots, summaryLabel, isStale, sanitizeName } from "../src/status.ts";
-import { screenElements } from "../src/screens.ts";
+import { screenElements, smallWidth, SMALL_ADVANCE } from "../src/screens.ts";
 import { providers } from "../src/providers.ts";
 import { refreshInterval } from "../src/refresh.ts";
 
@@ -199,7 +199,7 @@ test("several cards add a firmware-style scrollbar at the left edge; its track s
   assert.equal(column(frame(144, 143, true)), "g".repeat(11) + "www");
 });
 
-test("issue summary: status word, count, and a page that hides rather than crowd the count", () => {
+test("issue summary: a centred status word over a centred count and page", () => {
   const time = Date.parse("2026-11-04T20:00:00Z");
   const front = (provider: typeof providers[number], current: { level: 0 | 1 | 2; incidents: number; maintenance?: boolean }, page = "") => {
     const frame = screenElements(provider, { ...current, checkedAt: time, affected: [] }, null, false, "ISSUES", time, false, 0, false, 5, false, false, page);
@@ -207,24 +207,47 @@ test("issue summary: status word, count, and a page that hides rather than crowd
   };
   const github = providers.find(p => p.id === "github")!;
   const futbol = providers.find(p => p.id === "futbol")!;
+  const centre = (x: number, width: number) => x + width / 2;
 
   const [word, count, page] = front(github, { level: 1, incidents: 3 }, "2/3");
-  assert.deepEqual([word.text, word.x, word.y, word.font, word.color], ["Minor", 21, 0, "small", "#FFB000FF"]);
-  assert.deepEqual([count.text, count.x, count.y, count.font, count.color], ["3 issues", 21, 8, "small", "#D6DEE4FF"]);
-  assert.deepEqual([page.text, page.x, page.y, page.align, page.font], ["2/3", 70, 8, "top_right", "small"]);
+  assert.deepEqual([word.text, word.y, word.font, word.color, word.align], ["Minor", 0, "small", "#FFB000FF", undefined]);
+  assert.deepEqual([count.text, count.y, count.font, count.color], ["3 issues", 8, "small", "#D6DEE4FF"]);
+  assert.deepEqual([page.text, page.y, page.font, page.color], ["2/3", 8, "small", "#98A4ADFF"]);
+  assert.ok(Math.abs(centre(word.x!, smallWidth("Minor")) - 46) <= 1, "Line 1 is centred");
+  assert.equal(page.x, count.x! + smallWidth("3 issues") + 5, "The page follows the count after a 5 px gap");
+  assert.ok(Math.abs(centre(count.x!, page.x! + smallWidth("2/3") - count.x!) - 46) <= 1, "Line 2 is centred as one group");
 
   assert.equal(front(github, { level: 2, incidents: 1 })[0].text, "Major");
-  assert.equal(front(github, { level: 1, incidents: 0, maintenance: true })[0].text, "Maintenance");
-  assert.equal(front(github, { level: 1, incidents: 0, maintenance: true })[1].text, "", "No count line without issues");
-  assert.equal(front(github, { level: 1, incidents: 1 }, "1/1")[2].text, "", "One affected provider has no page");
+  const [maintenance, empty, alonePage] = front(github, { level: 1, incidents: 0, maintenance: true }, "2/8");
+  assert.equal(maintenance.text, "Maintenance");
+  assert.ok(maintenance.x! + smallWidth("Maintenance") - 1 <= 65, "Long words stay 2 px clear of the corner marker");
+  assert.ok(maintenance.x! >= 21);
+  assert.equal(empty.text, "", "No count line without issues");
+  assert.ok(Math.abs(centre(alonePage.x!, smallWidth("2/8")) - 46) <= 1, "A page alone is centred");
+  const single = front(github, { level: 1, incidents: 1 }, "1/1");
+  assert.equal(single[2].text, "", "One affected provider has no page");
+  assert.ok(Math.abs(centre(single[1].x!, smallWidth("1 issue")) - 46) <= 1, "A count alone is centred");
 
-  // Compact counts keep the line short; the page stays only while a clear gap remains.
+  // Compact counts keep the line short; the page stays only while the whole line fits.
   assert.deepEqual(front(github, { level: 2, incidents: 99 }, "8/8").map(e => e.text), ["Major", "99 issues", "8/8"]);
   assert.equal(front(github, { level: 2, incidents: 140 }, "1/2")[1].text, "99+ issues");
   assert.deepEqual(front(github, { level: 2, incidents: 99 }, "12/16").map(e => e.text), ["Major", "99 issues", ""]);
   assert.deepEqual(front(futbol, { level: 2, incidents: 12345 }, "3/3").map(e => e.text), ["Blocked", "12k IPs", "3/3"]);
   assert.equal(front(futbol, { level: 2, incidents: 2_400_000 })[1].text, "2.4M IPs");
   assert.equal(front(futbol, { level: 2, incidents: 1234 })[1].text, "1234 IPs");
+  for (const incidents of [1, 99, 140]) for (const pageText of ["1/2", "8/8", "10/12"]) {
+    const [, line, pg] = front(github, { level: 2, incidents }, pageText);
+    const right = pg.text ? pg.x! + smallWidth(pg.text) - 1 : line.x! + smallWidth(line.text) - 1;
+    assert.ok(line.x! >= 21 && right <= 70, `${line.text} ${pg.text} stays inside x=21..70`);
+  }
+});
+
+test("the small-font width table covers every summary word, unit, and number", () => {
+  const words = ["Minor", "Major", "Maintenance", ...providers.map(p => p.issueWord ?? "")];
+  const units = ["issue", "issues", ...providers.flatMap(p => p.unit ? [p.unit, p.unit + "s"] : [])];
+  for (const value of [...words, ...units, "0123456789+./ kM"]) {
+    for (const ch of value) assert.ok(ch in SMALL_ADVANCE, `Missing small-font advance for "${ch}" in "${value}"`);
+  }
 });
 
 test("healthy summary keeps its check two columns clear of the stale marker", () => {

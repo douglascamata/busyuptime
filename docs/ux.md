@@ -30,10 +30,10 @@ ALL UP requires a fresh, successful, healthy result for every enabled provider.
 Active incidents still count when a provider's overall status says healthy.
 
 Healthy status shows UPTIME / ALL UP with the green heart-and-pulse logo and a green check.
-A provider with issues shows its colored pixel logo and two `small` lines at x=21, 3 px after the logo:
-- Line 1 is the status word in the status colour: `Minor` (amber), `Major` (red), or `Maintenance` (amber) when a status page reports maintenance with no active incident. A provider can supply its own word; Futbol shows `Blocked`.
-- Line 2 is the white count, such as `3 issues`. Issue counts above 99 show `99+ issues`; other units shorten above 9,999 (`12k IPs`, `1.2M IPs`). A provider with no counted issue leaves line 2 empty.
-- The grey page, such as `1/2`, is right-aligned at x=70 on line 2 when more than one provider has confirmed issues. It is hidden when it would leave less than 4 px between it and the count (for example `99 issues` with `12/16`); the rear title still shows `UPTIME 12/16`. Widths come from a small table of the firmware `small` font advances in `src/screens.ts`.
+A provider with issues shows its colored pixel logo and a centred block of two `small` lines. Both lines centre on x=46, the middle of the text area from x=21 (3 px after the logo) to x=70:
+- Line 1, at y=0, is the status word in the status colour: `Minor` (amber), `Major` (red), or `Maintenance` (amber) when a status page reports maintenance with no active incident. A provider can supply its own word; Futbol shows `Blocked`. The word ends by x=65, 2 px clear of the corner marker, so the long `Maintenance` sits 2 px left of centre.
+- Line 2, at y=8, is the white count, such as `3 issues`, followed 5 px later by the grey page. The pair is centred as one group. Issue counts above 99 show `99+ issues`; other units shorten above 9,999 (`12k IPs`, `1.2M IPs`). A provider with no counted issue leaves line 2 empty.
+- The grey page, such as `1/2`, shows when more than one provider has confirmed issues. It is hidden when the count, the 5 px gap and the page do not fit between x=21 and x=70 (for example `99 issues` with `12/16`); the rear title still shows `UPTIME 12/16`. A count or page alone is centred by itself. Widths come from a small table of the firmware `small` font advances in `src/screens.ts`.
 
 Healthy and loading summaries keep the grey `UPTIME` caption and `ALL UP` or `CHECKING...` at x=21. The healthy check sits at `(59, 4)`, two columns clear of the stale marker.
 Loading shows `CHECKING...`, and `OFF` shows a muted gray `×`.
@@ -184,8 +184,9 @@ Only overflowing names bounce. Each native animation has a `default` section.
 | --- | --- |
 | Blue refresh square (Debug mode only) | Summary (68, 1); history (69, 2); size 3×3 |
 | Amber stale square (when the blue square is hidden) | Summary (68, 1); history (69, 2); size 3×3 |
-| Summary text (status word or caption, count or label) | x=21; lines at y=0 and y=8 (`small`) |
-| Summary page | Right-aligned at x=70, y=8, grey `small` |
+| Issue summary lines | Centred on x=46; y=0 and y=8 (`small`); within x=21..70, line 1 within x=21..65 |
+| Issue summary page | 5 px after the count on line 2, grey `small` |
+| Healthy and loading summary text | Left-aligned at x=21 |
 | Summary healthy check | (59, 4) |
 | Card status square, Name mode | (69, 11), size 3×3 |
 | Status square, Logo mode | (69, 6), size 3×3 |
