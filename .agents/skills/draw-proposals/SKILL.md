@@ -39,6 +39,7 @@ What it can and cannot do (checked at revision `46648bc`):
 - Upload each image an element uses under the app's name, so `images/…` paths resolve:
   `curl -X POST "http://127.0.0.1:18080/api/assets/upload?application_name=app.douglas.uptime&file=images/<name>.png" -H 'content-type: application/octet-stream' --data-binary @src/images/<name>.png`
 - Colours are a close approximation: the front LED view applies gamma 0.35 and a slight glow.
+- It does **not** render `xpmbitmap` elements; they draw nothing. For bitmap shapes (markers, small icons), make a tiny PNG in your scratch folder, upload it as an asset, and draw it as an `image` element.
 
 ## 2. Draw each option
 

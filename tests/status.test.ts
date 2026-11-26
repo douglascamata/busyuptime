@@ -114,26 +114,33 @@ test("back screen avoids tiny font, mirrors history state and refresh, and align
     assert.equal(header.y, 2, `Expected y=2 for front history header "${header.text}"`);
   }
 
-  // Stale data keeps its status icon, words, and cards, and adds the amber 3×3 dot:
-  // at (68, 1) on the summary (1 px screen margin) and in the indicator column at (69, 2) in history.
-  const amber = (frame: ReturnType<typeof screenElements>) => frame.find(e => e.display === "front" && e.type === "rectangle" && e.fill_colors?.[0] === "#FFB000FF");
-  for (const [frame, x, y] of [[cases[4], 68, 1], [cases[5], 68, 1], [cases[11], 69, 2], [cases[12], 69, 2]] as const) {
-    const dot = amber(frame);
-    assert.ok(dot?.type === "rectangle");
-    assert.deepEqual([dot.x, dot.y, dot.width, dot.height], [x, y, 3, 3]);
+  // Stale data keeps its status icon, words, and cards, and dims the front to 65%:
+  // images by opacity, text by darker colours. No corner marker is drawn.
+  const front = (frame: ReturnType<typeof screenElements>) => frame.filter(e => e.display === "front");
+  const anyMarker = (frame: ReturnType<typeof screenElements>) => front(frame).some(e => e.type === "rectangle" && (e.fill_colors?.[0] === "#FFB000FF" || e.fill_colors?.[0] === "#409CFFFF"));
+  for (const frame of [cases[4], cases[5], cases[11], cases[12]]) {
+    assert.ok(!anyMarker(frame), "No stale square");
+    // Empty placeholder slots (a transparent image, the blank animation) stay as they are.
+    for (const el of front(frame)) {
+      if ((el.type === "image" && el.opacity !== 0) || (el.type === "animation" && el.path !== "animations/blank.anim")) assert.equal(el.opacity, 65, "Images dim to 65%");
+    }
   }
-  for (const frame of [cases[0], cases[2], cases[7], cases[8]]) assert.ok(!amber(frame), "Fresh data has no stale dot");
-  assert.ok(cases[4].some(e => e.display === "front" && e.type === "image" && e.path === "images/check-20B86A-1.png"));
+  for (const frame of [cases[0], cases[2], cases[7], cases[8]]) {
+    for (const el of front(frame)) if (el.type === "image") assert.ok(el.opacity === undefined || el.opacity === 0, "Fresh data is not dimmed");
+  }
+  assert.ok(cases[4].some(e => e.display === "front" && e.type === "image" && e.path === "images/check-20B86A-1.png" && e.opacity === 65));
+  assert.ok(cases[4].some(e => e.display === "front" && e.type === "text" && e.text === "ALL UP" && e.color === "#8B9094FF"), "White text dims to 65%");
   assert.ok(cases[4].some(e => e.display === "back" && e.type === "text" && e.text === "OLD 20:00 UTC - OK RETRY"));
-  assert.ok(cases[5].some(e => e.display === "front" && e.type === "text" && e.text === "Major"));
+  assert.ok(cases[5].some(e => e.display === "front" && e.type === "text" && e.text === "GitHub" && e.color === "#A62A2AFF"), "The red name dims to 65%");
+  assert.ok(cases[5].some(e => e.display === "front" && e.type === "text" && e.text === "1 major"));
   assert.ok(cases[5].some(e => e.display === "front" && e.type === "image" && e.path === "images/github.png"));
+  assert.ok(cases[11].some(e => e.display === "front" && e.type === "xpmbitmap" && e.opacity === 65), "The history strip dims too");
   assert.ok(cases[11].some(e => e.display === "back" && e.type === "text" && e.text === "OLD 20:00 UTC - HOLD OK"));
   assert.ok(cases[11].some(e => e.display === "back" && e.type === "text" && e.text === "OLD" && e.align === "top_right" && e.font === "small" && e.x === 146));
   assert.ok(cases[12].some(e => e.display === "front" && e.type === "text" && e.text === "API"), "Stale data keeps incident cards");
   assert.ok(cases[12].some(e => e.display === "back" && e.type === "text" && e.text === "OLD 20:00 UTC - HOLD OK"));
-  // The debug refresh marker takes the same spot while a check runs.
+  // The debug refresh marker is never dimmed.
   const refreshingStale = screenElements(providers[0], healthyCurrent, history, true, "ALL UP", time, false, 0, false, 5, false, true, "", true, true);
-  assert.ok(!amber(refreshingStale));
   assert.ok(refreshingStale.some(e => e.display === "front" && e.type === "rectangle" && e.fill_colors?.[0] === "#409CFFFF"));
   assert.ok(!refreshingStale.some(e => e.display === "back" && e.type === "text" && e.text === "OLD"), "The rear OLD badge yields to the debug square");
   assert.ok(cases[6].some(e => e.display === "front" && e.type === "image" && e.path === "images/error-98A4AD-1.png"));
@@ -199,65 +206,55 @@ test("several cards add a firmware-style scrollbar at the left edge; its track s
   assert.equal(column(frame(144, 143, true)), "g".repeat(11) + "www");
 });
 
-test("issue summary: a centred status word over a centred count and page", () => {
+test("issue summary: name over description, with the page at the end of line 1", () => {
   const time = Date.parse("2026-11-04T20:00:00Z");
-  const front = (provider: typeof providers[number], current: { level: 0 | 1 | 2; incidents: number; maintenance?: boolean }, page = "") => {
-    const frame = screenElements(provider, { ...current, checkedAt: time, affected: [] }, null, false, "ISSUES", time, false, 0, false, 5, false, false, page);
+  const front = (provider: typeof providers[number], current: { level: 0 | 1 | 2; incidents: number; maintenance?: boolean }, page = "", stale = false) => {
+    const frame = screenElements(provider, { ...current, checkedAt: time, affected: [] }, null, false, "ISSUES", time, false, 0, false, 5, false, false, page, false, stale);
     return [0, 1, 2].map(i => frame.find(e => e.id === `front-text-${i}`)!) as Extract<typeof frame[number], { type: "text" }>[];
   };
-  const github = providers.find(p => p.id === "github")!;
-  const futbol = providers.find(p => p.id === "futbol")!;
-  const centre = (x: number, width: number) => x + width / 2;
+  const p = (id: string) => providers.find(x => x.id === id)!;
 
-  const [word, count, page] = front(github, { level: 1, incidents: 3 }, "2/3");
-  assert.deepEqual([word.text, word.y, word.font, word.color, word.align], ["Minor", 0, "small", "#FFB000FF", undefined]);
-  assert.deepEqual([count.text, count.y, count.font, count.color], ["3 issues", 8, "small", "#D6DEE4FF"]);
-  assert.deepEqual([page.text, page.y, page.font, page.color], ["2/3", 8, "small", "#98A4ADFF"]);
-  assert.ok(Math.abs(centre(word.x!, smallWidth("Minor")) - 46) <= 1, "Line 1 is centred");
-  assert.equal(page.x, count.x! + smallWidth("3 issues") + 5, "The page follows the count after a 5 px gap");
-  assert.ok(Math.abs(centre(count.x!, page.x! + smallWidth("2/3") - count.x!) - 46) <= 1, "Line 2 is centred as one group");
+  const [name, description, page] = front(p("github"), { level: 1, incidents: 3 }, "2/3");
+  assert.deepEqual([name.text, name.x, name.y, name.font, name.color], ["GitHub", 20, 0, "small", "#FFB000FF"]);
+  assert.deepEqual([description.text, description.x, description.y, description.font, description.color], ["3 minor", 20, 8, "small", "#D6DEE4FF"]);
+  assert.deepEqual([page.text, page.x, page.y, page.align, page.font, page.color], ["2/3", 66, 0, "top_right", "small", "#98A4ADFF"]);
 
-  assert.equal(front(github, { level: 2, incidents: 1 })[0].text, "Major");
-  const [maintenance, empty, alonePage] = front(github, { level: 1, incidents: 0, maintenance: true }, "2/8");
-  assert.equal(maintenance.text, "Maintenance");
-  assert.ok(maintenance.x! + smallWidth("Maintenance") - 1 <= 65, "Long words stay 2 px clear of the corner marker");
-  assert.ok(maintenance.x! >= 21);
-  assert.equal(empty.text, "", "No count line without issues");
-  assert.ok(Math.abs(centre(alonePage.x!, smallWidth("2/8")) - 46) <= 1, "A page alone is centred");
-  const single = front(github, { level: 1, incidents: 1 }, "1/1");
-  assert.equal(single[2].text, "", "One affected provider has no page");
-  assert.ok(Math.abs(centre(single[1].x!, smallWidth("1 issue")) - 46) <= 1, "A count alone is centred");
+  assert.equal(front(p("github"), { level: 2, incidents: 1 })[1].text, "1 major");
+  assert.equal(front(p("github"), { level: 2, incidents: 0 })[1].text, "Major issue");
+  assert.equal(front(p("github"), { level: 1, incidents: 0 })[1].text, "Minor issue");
+  assert.equal(front(p("github"), { level: 1, incidents: 0, maintenance: true })[1].text, "Maintenance");
+  assert.equal(front(p("github"), { level: 2, incidents: 140 })[1].text, "99+ major");
+  assert.equal(front(p("futbol"), { level: 2, incidents: 12345 })[1].text, "12k IPs");
+  assert.equal(front(p("futbol"), { level: 2, incidents: 2_400_000 })[1].text, "2.4M IPs");
+  assert.equal(front(p("futbol"), { level: 2, incidents: 1234 })[1].text, "1234 IPs");
+  assert.equal(front(p("github"), { level: 1, incidents: 1 }, "1/1")[2].text, "", "One affected provider has no page");
 
-  // Compact counts keep the line short; the page stays only while the whole line fits.
-  assert.deepEqual(front(github, { level: 2, incidents: 99 }, "8/8").map(e => e.text), ["Major", "99 issues", "8/8"]);
-  assert.equal(front(github, { level: 2, incidents: 140 }, "1/2")[1].text, "99+ issues");
-  assert.deepEqual(front(github, { level: 2, incidents: 99 }, "12/16").map(e => e.text), ["Major", "99 issues", ""]);
-  assert.deepEqual(front(futbol, { level: 2, incidents: 12345 }, "3/3").map(e => e.text), ["Blocked", "12k IPs", "3/3"]);
-  assert.equal(front(futbol, { level: 2, incidents: 2_400_000 })[1].text, "2.4M IPs");
-  assert.equal(front(futbol, { level: 2, incidents: 1234 })[1].text, "1234 IPs");
-  for (const incidents of [1, 99, 140]) for (const pageText of ["1/2", "8/8", "10/12"]) {
-    const [, line, pg] = front(github, { level: 2, incidents }, pageText);
-    const right = pg.text ? pg.x! + smallWidth(pg.text) - 1 : line.x! + smallWidth(line.text) - 1;
-    assert.ok(line.x! >= 21 && right <= 70, `${line.text} ${pg.text} stays inside x=21..70`);
-  }
+  // The page needs at least 3 px after the name, or it hides; the rear title still shows it.
+  assert.equal(front(p("anthropic"), { level: 2, incidents: 3 }, "2/3")[2].text, "2/3");
+  assert.ok(smallWidth("Anthropic") + 3 + smallWidth("2/3") <= 66 - 20 + 1);
+  assert.equal(front(p("anthropic"), { level: 2, incidents: 3 }, "12/16")[2].text, "");
+  assert.equal(front(p("github"), { level: 2, incidents: 3 }, "12/16")[2].text, "12/16");
+
+  // Old data dims the name and description; the page keeps its colour.
+  const [dimName, dimDescription, livePage] = front(p("anthropic"), { level: 2, incidents: 3 }, "2/3", true);
+  assert.deepEqual([dimName.color, dimDescription.color, livePage.color], ["#A62A2AFF", "#8B9094FF", "#98A4ADFF"]);
 });
 
-test("the small-font width table covers every summary word, unit, and number", () => {
-  const words = ["Minor", "Major", "Maintenance", ...providers.map(p => p.issueWord ?? "")];
-  const units = ["issue", "issues", ...providers.flatMap(p => p.unit ? [p.unit, p.unit + "s"] : [])];
-  for (const value of [...words, ...units, "0123456789+./ kM"]) {
+test("the small-font width table covers every provider name, summary word, unit, and number", () => {
+  const words = ["major", "minor", "Major issue", "Minor issue", "Maintenance"];
+  const units = providers.flatMap(p => p.unit ? [p.unit, p.unit + "s"] : []);
+  for (const value of [...providers.map(p => p.name), ...words, ...units, "0123456789+./ kM"]) {
     for (const ch of value) assert.ok(ch in SMALL_ADVANCE, `Missing small-font advance for "${ch}" in "${value}"`);
   }
 });
 
-test("healthy summary keeps its check two columns clear of the stale marker", () => {
+test("healthy summary text starts 2 px after the logo and dims with the check when old", () => {
   const time = Date.parse("2026-11-04T20:00:00Z");
-  const frame = screenElements(providers[0], { level: 0, incidents: 0, checkedAt: time, affected: [] }, null, false, "ALL UP", time, false, 0, false, 5, false, false, "", false, true);
-  const check = frame.find(e => e.type === "image" && e.path === "images/check-20B86A-1.png")!;
-  const dot = frame.find(e => e.type === "rectangle" && e.fill_colors?.[0] === "#FFB000FF")!;
-  assert.ok(check.type === "image" && dot.type === "rectangle");
-  assert.equal(dot.x! - (check.x! + 7), 2);
-  assert.deepEqual(frame.filter(e => e.display === "front" && e.type === "text" && e.text).map(e => e.type === "text" && [e.text, e.x]), [["UPTIME", 21], ["ALL UP", 21]]);
+  const frame = (stale: boolean) => screenElements(providers[0], { level: 0, incidents: 0, checkedAt: time, affected: [] }, null, false, "ALL UP", time, false, 0, false, 5, false, false, "", false, stale);
+  const texts = (f: ReturnType<typeof frame>) => f.filter(e => e.display === "front" && e.type === "text" && e.text).map(e => e.type === "text" && [e.text, e.x, e.color]);
+  assert.deepEqual(texts(frame(false)), [["UPTIME", 20, "#98A4ADFF"], ["ALL UP", 20, "#D6DEE4FF"]]);
+  assert.deepEqual(texts(frame(true)), [["UPTIME", 20, "#636B70FF"], ["ALL UP", 20, "#8B9094FF"]]);
+  assert.ok(frame(true).every(e => e.display !== "front" || e.type !== "image" || e.opacity === 65 || e.opacity === 0));
 });
 
 test("maintenance without an incident is flagged; an incident during maintenance is not", () => {

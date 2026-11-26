@@ -17,8 +17,6 @@ export interface LiveResult {
 export interface Provider {
   id: string; name: string; base: string;
   unit?: string;
-  /** Summary status word for any issue, replacing the shared Minor/Major/Maintenance words. */
-  issueWord?: string;
   read: (base: string, now: number, stopped: () => boolean, etag?: string, cached?: History | null, options?: ProviderSettings) => Promise<LiveResult>;
   history?: (base: string, now: number, stopped: () => boolean, cached?: History | null, options?: ProviderSettings) => Promise<History>;
   aliases: Record<string, string>;
@@ -44,7 +42,7 @@ export const providers: Provider[] = [
   },
   {
     id: "futbol", name: "Futbol", base: "https://hayahora.futbol/estado/blocked-any.txt",
-    read: fetchFutbol, unit: "IP", issueWord: "Blocked", aliases: {},
+    read: fetchFutbol, unit: "IP", aliases: {},
   },
   {
     id: "jira", name: "Jira", base: "https://jira-software.status.atlassian.com",

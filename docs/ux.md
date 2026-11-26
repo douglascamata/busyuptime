@@ -24,20 +24,20 @@ Wheel and screen navigation read saved runtime state. They do not start requests
 
 ## Summary
 
-The summary shows ALL UP, ISSUES, CHECKING, or OFF. A failed check keeps the last known status; there is no offline or stale label. Old data gains the stale marker instead (see below).
+The summary shows ALL UP, ISSUES, CHECKING, or OFF. A failed check keeps the last known status; there is no offline or stale label. Old data dims instead (see below).
 OFF means every provider is disabled.
 ALL UP requires a fresh, successful, healthy result for every enabled provider.
 Active incidents still count when a provider's overall status says healthy.
 
 Healthy status shows UPTIME / ALL UP with the green heart-and-pulse logo and a green check.
-A provider with issues shows its colored pixel logo and a centred block of two `small` lines. Both lines centre on x=46, the middle of the text area from x=21 (3 px after the logo) to x=70:
-- Line 1, at y=0, is the status word in the status colour: `Minor` (amber), `Major` (red), or `Maintenance` (amber) when a status page reports maintenance with no active incident. A provider can supply its own word; Futbol shows `Blocked`. The word ends by x=65, 2 px clear of the corner marker, so the long `Maintenance` sits 2 px left of centre.
-- Line 2, at y=8, is the white count, such as `3 issues`, followed 5 px later by the grey page. The pair is centred as one group. Issue counts above 99 show `99+ issues`; other units shorten above 9,999 (`12k IPs`, `1.2M IPs`). A provider with no counted issue leaves line 2 empty.
-- The grey page, such as `1/2`, shows when more than one provider has confirmed issues. It is hidden when the count, the 5 px gap and the page do not fit between x=21 and x=70 (for example `99 issues` with `12/16`); the rear title still shows `UPTIME 12/16`. A count or page alone is centred by itself. Widths come from a small table of the firmware `small` font advances in `src/screens.ts`.
+A provider with issues shows its colored pixel logo and two left-aligned `small` lines at x=20, 2 px after the logo (the guidelines' minimum):
+- Line 1, at y=0, is the provider name in the status colour: amber for minor incidents and maintenance, red for major ones.
+- Line 2, at y=8, is a white description: the count with its severity (`3 major`, `1 minor`, capped at `99+ major`), `Maintenance` when a status page reports maintenance with no active incident, or `Major issue` / `Minor issue` when the status is degraded without a listed incident. Providers with a unit show their count instead, shortened above 9,999 (`1234 IPs`, `12k IPs`, `1.2M IPs`).
+- The grey page, such as `1/2`, ends at x=66 on line 1, 1 px before the debug refresh marker, when more than one provider has confirmed issues. It is hidden when it would come closer than 3 px to the name (for example `Anthropic` with `12/16`); the rear title still shows `UPTIME 12/16`. Widths come from a small table of the firmware `small` font advances in `src/screens.ts`.
 
-Healthy and loading summaries keep the grey `UPTIME` caption and `ALL UP` or `CHECKING...` at x=21. The healthy check sits at `(59, 4)`, two columns clear of the stale marker.
+Healthy and loading summaries show the grey `UPTIME` caption and `ALL UP` or `CHECKING...` at x=20. The healthy check sits at `(59, 4)`.
 Loading shows `CHECKING...`, and `OFF` shows a muted gray `×`.
-When the displayed provider's last successful check is older than 15 minutes (or 3 live intervals, if longer), an amber 3×3 square appears at `(68, 1)` (1 px from the screen edges) and the rear footer reads `OLD hh:mm UTC - OK RETRY`. With all providers healthy, the summary shows the oldest one, so the dot means at least one provider is stale.
+When the displayed provider's last successful check is older than 15 minutes (or 3 live intervals, if longer), the front dims to 65%: the logo, name, description, caption, and check, but not the page, which stays a live position marker. Images use 65% opacity; text is drawn in its colour at 65% brightness, which matches opacity on the black LED background without relying on text alpha. The rear footer reads `OLD hh:mm UTC - OK RETRY`. With all providers healthy, the summary shows the oldest one, so a dimmed healthy summary means at least one provider is stale.
 When live checks are running (including after pressing OK in summary), `REFRESHING...` appears on the rear. With Debug mode on, the blue 3×3 refresh square also lights up at `(68, 1)` on the front and a white 6×6 square at `(146, 8)` on the rear.
 
 Providers that need attention rotate every four seconds.
@@ -76,7 +76,7 @@ The monochrome rear chart uses brighter columns for incident days.
 
 Without a card, a live status icon at `(4, 1)` and label at `(14, 2)` sit above the strip (`CHECKING...` centers at `x=24, y=2` without a `?` icon).
 Healthy status uses a green check and ALL UP. Issues use an alert.
-Stale data keeps its status icon and gains the amber square at `(69, 2)`.
+Stale data keeps its status icon, and the whole front history (strip, text, icons, and logo or name) dims to 65%; the dark panel keeps its colour.
 The rear screen uses `bold`, `normal`, and all-caps `small` (never `tiny`) and mirrors the live status label or Futbol IP count, refresh indicator, and stale hints: `OLD` right-aligned at `(146, 7)` and `OLD hh:mm UTC - HOLD OK` in the timestamp line.
 
 ## Incident cards and refresh
@@ -105,7 +105,7 @@ With Debug mode on, a blue 3×3 square marks a queued or running refresh.
 It disappears on completion or failure. Saved data stays visible.
 Repeated holds reuse the active request.
 
-Stale data keeps its cards and browsing mode; the amber square marks them as old.
+Stale data keeps its cards and browsing mode, dimmed to 65%.
 Recovery restores the strip to its position without cards.
 Incident cards never scroll.
 The card timer runs only when history is visible, multiple cards exist, and browsing is off.
@@ -122,7 +122,7 @@ The history header combines a red font-rendered `!` with a white count, such as 
 Two text elements share one baseline and form a centered line at x=24.
 There is no separate alert image. The strip uses the same center.
 Large counts put `IPs` on a second line and move history to y=12.
-Stale counts stay visible with the amber square.
+Stale counts stay visible, dimmed to 65%.
 The build records unit-label widths in `src/unit_widths.json`; runtime code loads no font tables.
 
 ## Settings
@@ -183,10 +183,9 @@ Only overflowing names bounce. Each native animation has a `default` section.
 | Element | Front position |
 | --- | --- |
 | Blue refresh square (Debug mode only) | Summary (68, 1); history (69, 2); size 3×3 |
-| Amber stale square (when the blue square is hidden) | Summary (68, 1); history (69, 2); size 3×3 |
-| Issue summary lines | Centred on x=46; y=0 and y=8 (`small`); within x=21..70, line 1 within x=21..65 |
-| Issue summary page | 5 px after the count on line 2, grey `small` |
-| Healthy and loading summary text | Left-aligned at x=21 |
+| Issue summary lines | Name and description at x=20; y=0 and y=8 (`small`) |
+| Issue summary page | Right-aligned at x=66 on line 1, grey `small`, at least 3 px after the name |
+| Healthy and loading summary text | Left-aligned at x=20 |
 | Summary healthy check | (59, 4) |
 | Card status square, Name mode | (69, 11), size 3×3 |
 | Status square, Logo mode | (69, 6), size 3×3 |

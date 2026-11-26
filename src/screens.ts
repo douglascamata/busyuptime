@@ -5,13 +5,12 @@ type Element = Unslotted<DisplayElements["elements"][number]>;
 import { ALL_UP, ISSUES, CHECKING, HISTORY_DAYS, utcDay, incidentCard, type Current, type History } from "./status.ts";
 
 import type { Provider } from "./providers.ts";
-type DisplayProvider = Pick<Provider, "id" | "name" | "unit" | "issueWord">;
+type DisplayProvider = Pick<Provider, "id" | "name" | "unit">;
 import motion from "./name_motion.json" with { type: "json" };
 import unitWidths from "./unit_widths.json" with { type: "json" };
 
 const WHITE = "#D6DEE4FF";
 const BLUE = "#409CFFFF";
-const AMBER = "#FFB000FF";
 
 function text(value: string, x: number, y: number, color = WHITE, font: "tiny" | "small" | "normal" | "bold" = "tiny"): Extract<Element, { type: "text" }> {
   return { type: "text", text: value, font, color, x, y };
@@ -22,33 +21,28 @@ function rect(x: number, y: number, width: number, height: number, color: string
 
 const STATUS_COLORS = ["#20B86A", "#FFB000", "#FF4040"];
 
-// Summary text area: from 3 px after the 16×16 logo at x=2 to the 1 px screen margin.
-const SUMMARY_X = 21;
-const SUMMARY_RIGHT = 70;
-// Issue summaries centre both lines here, in the middle of the text area.
-const SUMMARY_CENTER = 46;
-// Line 1 ends 2 px clear of the corner marker, so long words never touch it.
-const WORD_RIGHT = 65;
+// Summary text starts 2 px after the 16×16 logo at x=2, the design guidelines' minimum.
+const SUMMARY_X = 20;
+// The page ends 1 px before the debug refresh marker at (68, 1).
+const PAGE_RIGHT = 66;
 const MARKER_X = 68;
 const MARKER_Y = 1;
-// Firmware `small` font advances for every character a summary status word, count, or page
-// can use. A test checks that all words and units are covered.
+// Firmware `small` font advances for every character a provider name, description, or page
+// can use. A test checks that all names, words, and units are covered.
 export const SMALL_ADVANCE: Record<string, number> = {
   " ": 2, "+": 4, ".": 2, "/": 3, "0": 4, "1": 3, "2": 4, "3": 4, "4": 4, "5": 4, "6": 4, "7": 4, "8": 4, "9": 4,
-  B: 5, I: 2, M: 6, P: 5, a: 4, c: 4, d: 4, e: 4, i: 2, j: 3, k: 4, l: 2, n: 4, o: 4, r: 3, s: 4, t: 3, u: 4,
+  A: 5, C: 5, F: 5, G: 5, H: 5, I: 2, J: 4, M: 6, O: 5, P: 5, S: 5, W: 6,
+  a: 4, b: 4, c: 4, e: 4, h: 4, i: 2, j: 3, k: 4, l: 2, m: 6, n: 4, o: 4, p: 4, r: 3, s: 4, t: 3, u: 4, z: 4,
 };
-// Gap between the count and the page: clearly wider than the 2 px word space inside the count.
-const PAGE_GAP = 5;
+// Smallest gap between the name and the page.
+const PAGE_GAP = 3;
+// Old data dims everything on the front except the page, to this brightness in percent.
+export const STALE_DIM = 65;
 
 export function smallWidth(value: string): number {
   let width = 0;
   for (let i = 0; i < value.length; i++) width += SMALL_ADVANCE[value[i]] ?? 6;
   return width;
-}
-
-/** Left edge that centres `width` on SUMMARY_CENTER, kept between `left` and `right`. */
-function centredX(width: number, left: number, right: number): number {
-  return Math.max(left, Math.min(Math.round(SUMMARY_CENTER - width / 2), right + 1 - width));
 }
 
 /** Short summary counts: issues cap at 99+, other units shorten to 12k or 1.2M. */
@@ -58,9 +52,28 @@ function compactCount(count: number, unit: string | undefined): string {
   return count < 1_000_000 ? Math.round(count / 1000) + "k" : (count / 1_000_000).toFixed(1) + "M";
 }
 
-/** Status word for the summary's first line; providers such as Futbol can supply their own. */
-function issueWord(provider: DisplayProvider, current: Current): string {
-  return provider.issueWord ?? (current.maintenance ? "Maintenance" : current.level === 2 ? "Major" : "Minor");
+/** Summary line 2: "3 major", "1 minor", "Maintenance", or a unit count such as "1234 IPs". */
+function issueDescription(provider: DisplayProvider, current: Current): string {
+  const count = current.incidents;
+  if (provider.unit) return `${compactCount(count, provider.unit)} ${provider.unit}${count === 1 ? "" : "s"}`;
+  if (current.maintenance) return "Maintenance";
+  const severity = current.level === 2 ? "major" : "minor";
+  return count ? `${compactCount(count, undefined)} ${severity}` : `${severity === "major" ? "Major" : "Minor"} issue`;
+}
+
+/**
+ * Old data: text keeps its colour at STALE_DIM brightness (on the black LED background this
+ * equals opacity, and needs no alpha support for text); images, animations, and bitmaps use opacity.
+ */
+function dimmed(el: Element): Element {
+  if (el.type === "text") {
+    const color = el.color ?? WHITE;
+    let out = "#";
+    for (let i = 1; i < 7; i += 2) out += Math.round(parseInt(color.slice(i, i + 2), 16) * STALE_DIM / 100).toString(16).padStart(2, "0");
+    return { ...el, color: (out + "FF").toUpperCase() };
+  }
+  if (el.type === "image" || el.type === "animation" || el.type === "xpmbitmap") return { ...el, opacity: STALE_DIM };
+  return el;
 }
 const LEVEL_CHARS = "abc";
 const FRONT_COLORS = "a c #20B86A\nb c #FFB000\nc c #FF4040\nA c #9AFFD5\nB c #FFFF80\nC c #FFB3B3";
@@ -232,26 +245,26 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
     const summaryText = hasIssues ? provider!.name : label === CHECKING ? "CHECKING..." : label;
     front.push(image(logo ?? "uptime", 2, 0));
     if (hasIssues) {
-      // A centred block. Line 1: what kind of problem, in the status colour.
-      // Line 2: the white count and the grey page side by side.
-      const word = issueWord(provider!, current!);
-      front.push(text(word, centredX(smallWidth(word), SUMMARY_X, WORD_RIGHT), 0, color + "FF", "small"));
-      const countLine = count ? unitText(compactCount(count, provider!.unit)) : "";
-      let pageText = demo ? "DEMO" : page !== "1/1" ? page : "";
-      const countWidth = smallWidth(countLine);
-      const gap = countLine && pageText ? PAGE_GAP : 0;
-      // Hide the page rather than crowd the count; the rear title still shows it.
-      if (countWidth + gap + smallWidth(pageText) > SUMMARY_RIGHT - SUMMARY_X + 1) pageText = "";
-      const lineWidth = countWidth + (pageText ? gap + smallWidth(pageText) : 0);
-      const lineX = centredX(lineWidth, SUMMARY_X, SUMMARY_RIGHT);
-      front.push(text(countLine, lineX, 8, WHITE, "small"),
-        text(pageText, lineX + (countLine ? countWidth + gap : 0), 8, secondary, "small"));
+      // Line 1: the provider name in the status colour. Line 2: what is wrong, such as "3 major".
+      const name = provider!.name;
+      front.push(text(name, SUMMARY_X, 0, color + "FF", "small"),
+        text(issueDescription(provider!, current!), SUMMARY_X, 8, WHITE, "small"));
     } else {
       const longName = summaryText.length > 6 && label === CHECKING;
       front.push(text(demo ? "DEMO" : title, SUMMARY_X, 0, secondary),
         text(summaryText, SUMMARY_X, longName ? 8 : 7, WHITE, longName ? "tiny" : "small"));
       // Two columns left of the corner marker, so the icon and marker never touch.
       if (label !== CHECKING) front.push(statusIcon(label, iconColor, 59, 4, 1));
+    }
+    // Old data dims everything except the page, which stays a live position marker.
+    if (stale) for (let i = 0; i < front.length; i++) front[i] = dimmed(front[i]);
+    if (hasIssues) {
+      // The grey page ends at x=66 on line 1. Hide it rather than crowd the name; the rear title still shows it.
+      let pageText = demo ? "DEMO" : page !== "1/1" ? page : "";
+      if (pageText && smallWidth(provider!.name) + PAGE_GAP + smallWidth(pageText) > PAGE_RIGHT - SUMMARY_X + 1) pageText = "";
+      const pageEl = text(pageText, PAGE_RIGHT, 0, secondary, "small");
+      pageEl.align = "top_right";
+      front.push(pageEl);
     }
 
     const heading = label === ALL_UP ? "All clear"
@@ -276,8 +289,6 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
     if (marker) {
       front.push(rect(MARKER_X, MARKER_Y, 3, 3, BLUE));
       back.push(rect(146, 8, 6, 6, WHITE));
-    } else if (stale) {
-      front.push(rect(MARKER_X, MARKER_Y, 3, 3, AMBER));
     }
   } else if (provider) {
     const row = historyRow(history, now);
@@ -329,8 +340,9 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
     } else if (marker) {
       back.push(rect(146, 8, 6, 6, WHITE));
     }
+    // Old data dims the whole front history; the dark panel keeps its colour.
+    if (stale) for (let i = 0; i < front.length; i++) front[i] = dimmed(front[i]);
     if (marker) front.push(rect(69, 2, 3, 3, BLUE));
-    else if (stale) front.push(rect(69, 2, 3, 3, AMBER));
   }
   const result: DisplayElements["elements"] = new Array(18);
   fillSlots(result, 0, front, "front", FRONT_COUNTS);

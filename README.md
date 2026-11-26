@@ -40,9 +40,9 @@ To stop the app from your Mac, run `npm run app:stop`.
 The summary shows **ALL UP** when every enabled provider has fresh, healthy data.
 Providers that need attention rotate every four seconds.
 The wheel selects providers with confirmed issues.
-A provider with issues shows its logo, how bad it is (**Minor**, **Major** or **Maintenance**; Futbol says **Blocked**), its issue count, and a page such as `1/2` when several providers are affected.
+A provider with issues shows its logo and name, what is wrong below (such as **3 major**, **1 minor** or **Maintenance**; Futbol shows its IP count), and a page such as `1/2` when several providers are affected.
 **CHECKING** means status is still loading. A failed check keeps showing the last known status and retries in the background.
-When that status is older than 15 minutes (or 3 live intervals, if longer), a small amber dot appears in the top-right corner of the front screen and the rear shows `OLD hh:mm UTC`.
+When that status is older than 15 minutes (or 3 live intervals, if longer), the front screen dims to 65% (everything except the page) and the rear shows `OLD hh:mm UTC`.
 **OFF** means all providers are disabled.
 
 History shows up to 39 UTC days, oldest on the left.

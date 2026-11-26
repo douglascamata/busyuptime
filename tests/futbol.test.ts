@@ -63,10 +63,10 @@ test('football history shows the live IP count with its alert, but never present
     assert.ok(frame.some(e => e.display === 'front' && e.type === 'text' && e.text === '!' && e.font === 'tiny' && e.color === '#FF4040FF' && e.x === left && e.y === 1));
     assert.ok(frame.some(e => e.display === 'front' && e.type === 'text' && e.text === `${count} IP${count === 1 ? '' : 's'}` && e.color === '#D6DEE4FF' && e.x === left + 5 && e.y === 1 && !e.align));
     assert.ok(!frame.some(e => e.display === 'front' && e.type === 'image' && e.path.startsWith('images/alert-')));
-    // Old counts stay visible and gain the amber stale dot.
+    // Old counts stay visible, dimmed to 65%.
     const stale = screenElements(provider, current, history, true, 'ISSUES', now, false, 0, false, 1, false, false, '', false, true);
-    assert.ok(stale.some(e => e.display === 'front' && e.type === 'text' && e.text.includes('IP')));
-    assert.ok(stale.some(e => e.display === 'front' && e.type === 'rectangle' && e.fill_colors?.[0] === '#FFB000FF'));
+    assert.ok(stale.some(e => e.display === 'front' && e.type === 'text' && e.text.includes('IP') && e.color === '#8B9094FF'));
+    assert.ok(stale.some(e => e.display === 'front' && e.type === 'xpmbitmap' && e.opacity === 65));
   }
   const {current, history} = applySummary({count:0, status:{indicator:'none'}, incidents:[]}, null, now);
   assert.ok(screenElements(provider, current, history, true, 'ALL UP', now).some(e => e.type === 'text' && e.text === 'ALL UP'));

@@ -166,12 +166,12 @@ test('expired snapshots show stale immediately; live refresh preserves the persi
     if(calls.length===1)return new Promise<Response>(resolve=>release=resolve);
     return healthy(url);
   },cached(20*60000,30*60000));
-  await settle();assert.ok(runtime.text().includes('ALL UP'));assert.ok(staleDot(runtime),'Old snapshots keep their status and show the amber dot');
+  await settle();assert.ok(runtime.text().includes('ALL UP'));assert.ok(staleDot(runtime),'Old snapshots keep their status, dimmed');
   await runtime.input('start');await runtime.input('encoder',1);
   assert.equal(runtime.elements.get('front-animation-0').path,'animations/openai-1.anim');
   release(reply({status:{indicator:'none'},incidents:[]}));await settle();
   assert.ok(!calls.includes('https://www.githubstatus.com/api/v2/incidents.json'));
-  await runtime.input('start');assert.ok(!staleDot(runtime),'Fresh checks clear the dot');
+  await runtime.input('start');assert.ok(!staleDot(runtime),'Fresh checks restore full brightness');
   assert.ok(!calls.includes('https://status.claude.com/api/v2/incidents.json'));
   const saved=JSON.parse(runtime.storage.get('history-v1')!);
   assert.equal(saved.current.checkedAt,cacheTime);
@@ -596,7 +596,7 @@ test('provider refresh coalesces repeated holds and waits for the current reques
 });
 
 function staleDot(runtime:ReturnType<typeof app>) {
-  return [...runtime.elements.values()].some(e=>e.display==='front'&&e.type==='rectangle'&&e.fill_colors[0]==='#FFB000FF');
+  return runtime.elements.get('front-image-0').opacity===65;
 }
 
 function refreshLight(runtime:ReturnType<typeof app>) {
@@ -714,12 +714,12 @@ test('summary counts confirmed providers separately from incidents and the wheel
   const calls:string[]=[];
   const runtime=app(async url=>{calls.push(url);return healthy(url);},saved);
   await settle();
-  assert.equal(runtime.elements.get('front-text-0').text,'Minor');
-  assert.equal(runtime.elements.get('front-text-1').text,'3 issues');
+  assert.equal(runtime.elements.get('front-text-0').text,'GitHub');
+  assert.equal(runtime.elements.get('front-text-1').text,'3 minor');
   assert.equal(runtime.elements.get('front-text-2').text,'1/2');
   assert.equal(runtime.elements.get('front-image-0').path,'images/github.png');
   await runtime.input('encoder',-1);
-  assert.equal(runtime.elements.get('front-text-1').text,'1 issue');
+  assert.equal(runtime.elements.get('front-text-1').text,'1 minor');
   assert.equal(runtime.elements.get('front-text-2').text,'2/2');
   assert.equal(runtime.elements.get('front-image-0').path,'images/anthropic.png');
   await runtime.input('encoder',1);
@@ -745,7 +745,7 @@ test('summary wheel counts stale and failed providers by their last issues and s
   const runtime=app(async url=>{calls.push(url);return new Promise<Response>(resolve=>release=resolve);},saved,'name',{providers:{futbol:{enabled:false},jira:{enabled:false},aws:{enabled:false},azure:{enabled:false},gcp:{enabled:false}}});
   await settle();
   assert.equal(runtime.elements.get('front-text-2').text,'1/3');
-  assert.equal(runtime.elements.get('front-image-0').path,'images/github.png');assert.ok(staleDot(runtime),'Stale issues stay listed with the amber dot');
+  assert.equal(runtime.elements.get('front-image-0').path,'images/github.png');assert.ok(staleDot(runtime),'Stale issues stay listed, dimmed');
   await runtime.input('encoder',1);
   assert.equal(runtime.elements.get('front-text-2').text,'2/3');
   assert.equal(runtime.elements.get('front-image-0').path,'images/openai.png');assert.ok(!staleDot(runtime));
@@ -769,8 +769,8 @@ test('a single affected provider has no counter and recovery leaves the summary 
   entry.current.level=1;entry.current.incidents=1;
   saved.set('history-v1',JSON.stringify(entry));
   const runtime=app(async url=>healthy(url),saved);
-  await settle();assert.equal(runtime.elements.get('front-text-0').text,'Minor');
-  assert.equal(runtime.elements.get('front-text-1').text,'1 issue','Keep the issue count visible');
+  await settle();assert.equal(runtime.elements.get('front-text-0').text,'GitHub');
+  assert.equal(runtime.elements.get('front-text-1').text,'1 minor','Keep the issue count visible');
   assert.equal(runtime.elements.get('front-text-2').text,'','One affected provider shows no page');
   assert.equal(runtime.elements.get('back-text-0').text,'UPTIME');
   await runtime.input('ok');assert.ok(runtime.text().includes('ALL UP'));

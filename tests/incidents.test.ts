@@ -36,7 +36,7 @@ test('live parsing excludes resolved records and advances the remaining incident
   assert.ok(!frame.some(e => e.type === 'text' && e.text === 'Actions' && e.scroll_rate), 'Incident cards remain static');
   const stale = screenElements(providers[0], current, history, true, summaryLabel(current), now + 16 * 60_000, false, 0, false, 1, false, false, '', false, true);
   assert.ok(stale.some(e => e.type === 'text' && e.text === 'Actions'), 'Stale data keeps its last incident cards');
-  assert.ok(stale.some(e => e.display === 'front' && e.type === 'rectangle' && e.fill_colors?.[0] === '#FFB000FF'), 'and marks them with the amber dot');
+  assert.ok(stale.some(e => e.display === 'front' && e.type === 'image' && e.opacity === 65), 'and dims them to 65%');
 });
 
 test('recovery replaces the card with the healthy header and keeps history centered', () => {

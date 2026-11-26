@@ -31,7 +31,7 @@ See [providers](providers.md) for adapter contracts and [UX](ux.md) for screen b
 It calls synchronous `main()` at the end. The entry point exports nothing.
 The app stays alive while an input listener, timer, or fetch remains pending.
 
-Startup draws the screen and registers input before any remote request. Current status comes first for all providers; optional older history follows. After local settings load, saved current status and daily history appear for enabled providers. Disabled providers never enter the polling queue. Their original check times stay intact. Fresh snapshots skip network work until due. Old snapshots keep their status and show the stale marker until a check succeeds. Wheel and screen navigation read this state and never start a request. Hold OK on a provider page to request an explicit refresh.
+Startup draws the screen and registers input before any remote request. Current status comes first for all providers; optional older history follows. After local settings load, saved current status and daily history appear for enabled providers. Disabled providers never enter the polling queue. Their original check times stay intact. Fresh snapshots skip network work until due. Old snapshots keep their status, dimmed as stale, until a check succeeds. Wheel and screen navigation read this state and never start a request. Hold OK on a provider page to request an explicit refresh.
 
 Settings are read once after the first frame. A failed read uses the defaults.
 If every provider is disabled, the app shows OFF and clears its polling and display timers.
