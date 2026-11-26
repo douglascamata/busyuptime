@@ -24,7 +24,7 @@ Wheel and screen navigation read saved runtime state. They do not start requests
 
 ## Summary
 
-The summary shows ALL UP, ISSUES, CHECKING, OFFLINE, STALE, or OFF.
+The summary shows ALL UP, ISSUES, CHECKING, or OFF. A failed check keeps the last known status; there is no offline or stale label. Old data gains the stale marker instead (see below).
 OFF means every provider is disabled.
 ALL UP requires a fresh, successful, healthy result for every enabled provider.
 Active incidents still count when a provider's overall status says healthy.
@@ -32,13 +32,14 @@ Active incidents still count when a provider's overall status says healthy.
 Healthy status shows UPTIME / ALL UP with the green heart-and-pulse logo and a green check.
 A provider with issues shows UPTIME / provider name and its colored pixel logo.
 The name is amber for degraded service and red for major incidents.
-Loading shows `CHECKING...`, stale status shows an amber question mark, offline status shows a red `×`, and `OFF` shows a muted gray `×`.
-When live checks are running (including after pressing OK in summary), the blue 3×3 refresh square lights up at `(69, 2)` on the front and a white 6×6 square plus `REFRESHING...` appears on the rear.
+Loading shows `CHECKING...`, and `OFF` shows a muted gray `×`.
+When the displayed provider's last successful check is older than 15 minutes (or 3 live intervals, if longer), an amber 3×3 square appears at `(69, 2)` and the rear footer reads `OLD hh:mm UTC - OK RETRY`. With all providers healthy, the summary shows the oldest one, so the dot means at least one provider is stale.
+When live checks are running (including after pressing OK in summary), `REFRESHING...` appears on the rear. With Debug mode on, the blue 3×3 refresh square also lights up at `(69, 2)` on the front and a white 6×6 square at `(146, 8)` on the rear.
 
 Providers that need attention rotate every four seconds.
-Automatic rotation includes failed or stale checks.
+Automatic rotation includes providers still checking.
 The wheel selects only providers with confirmed issues.
-It skips healthy, checking, stale, offline, and disabled providers.
+It skips healthy, checking, and disabled providers. Stale providers count by their last known status.
 Opening history selects the displayed provider.
 
 With multiple affected providers, `UPTIME 1/2` means the first of two providers with confirmed issues.
@@ -72,8 +73,8 @@ The monochrome rear chart uses brighter columns for incident days.
 
 Without a card, a live status icon at `(4, 1)` and label at `(14, 2)` sit above the strip (`CHECKING...` centers at `x=24, y=2` without a `?` icon).
 Healthy status uses a green check and ALL UP. Issues use an alert.
-Stale status uses an amber question mark; offline status uses a red `×`.
-The rear screen uses `bold`, `normal`, and all-caps `small` (never `tiny`) and mirrors the live status label or Futbol IP count, refresh indicator, and retry hints (`HOLD OK TO REFRESH`).
+Stale data keeps its status icon and gains the amber square at `(69, 2)`.
+The rear screen uses `bold`, `normal`, and all-caps `small` (never `tiny`) and mirrors the live status label or Futbol IP count, refresh indicator, and stale hints: `OLD` right-aligned at `(146, 7)` and `OLD hh:mm UTC - HOLD OK` in the timestamp line.
 
 ## Incident cards and refresh
 
@@ -90,11 +91,11 @@ Back returns to summary only when browsing is already off.
 The top button also leaves browsing when it changes screens.
 
 Hold OK to refresh the selected provider without changing wheel focus.
-A blue 3×3 square marks a queued or running refresh.
+With Debug mode on, a blue 3×3 square marks a queued or running refresh.
 It disappears on completion or failure. Saved data stays visible.
 Repeated holds reuse the active request.
 
-Stale or offline status hides cards and leaves browsing mode.
+Stale data keeps its cards and browsing mode; the amber square marks them as old.
 Recovery restores the strip to its position without cards.
 Incident cards never scroll.
 The card timer runs only when history is visible, multiple cards exist, and browsing is off.
@@ -111,7 +112,7 @@ The history header combines a red font-rendered `!` with a white count, such as 
 Two text elements share one baseline and form a centered line at x=24.
 There is no separate alert image. The strip uses the same center.
 Large counts put `IPs` on a second line and move history to y=12.
-Stale and offline labels replace the count.
+Stale counts stay visible with the amber square.
 The build records unit-label widths in `src/unit_widths.json`; runtime code loads no font tables.
 
 ## Settings
@@ -122,6 +123,7 @@ Reopen Uptime to apply changes. Firmware saves the choices.
 | Setting | Default and behavior |
 | --- | --- |
 | Provider display | Logo; Name shows fitting labels still and longer labels bouncing |
+| Debug mode | Off; on shows the front blue and rear white refresh markers during checks |
 | Providers → provider → Enabled | On for every provider; off removes it from polling and navigation |
 | Global refresh → Live | 5 minutes |
 | Global refresh → History | 1 hour |
@@ -170,7 +172,8 @@ Only overflowing names bounce. Each native animation has a `default` section.
 
 | Element | Front position |
 | --- | --- |
-| Blue refresh square | (69, 2), size 3×3 |
+| Blue refresh square (Debug mode only) | (69, 2), size 3×3 |
+| Amber stale square (when the blue square is hidden) | (69, 2), size 3×3 |
 | Card status square, Name mode | (69, 11), size 3×3 |
 | Status square, Logo mode | (69, 6), size 3×3 |
 | Card service and duration | Independent `top_mid` alignment at x=24; y=0 and y=6 |

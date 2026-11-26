@@ -31,7 +31,7 @@ See [providers](providers.md) for adapter contracts and [UX](ux.md) for screen b
 It calls synchronous `main()` at the end. The entry point exports nothing.
 The app stays alive while an input listener, timer, or fetch remains pending.
 
-Startup draws the screen and registers input before any remote request. Current status comes first for all providers; optional older history follows. After local settings load, saved current status and daily history appear for enabled providers. Disabled providers never enter the polling queue. Their original check times stay intact. Fresh snapshots skip network work until due. Stale snapshots remain marked stale. Wheel and screen navigation read this state and never start a request. Hold OK on a provider page to request an explicit refresh.
+Startup draws the screen and registers input before any remote request. Current status comes first for all providers; optional older history follows. After local settings load, saved current status and daily history appear for enabled providers. Disabled providers never enter the polling queue. Their original check times stay intact. Fresh snapshots skip network work until due. Old snapshots keep their status and show the stale marker until a check succeeds. Wheel and screen navigation read this state and never start a request. Hold OK on a provider page to request an explicit refresh.
 
 Settings are read once after the first frame. A failed read uses the defaults.
 If every provider is disabled, the app shows OFF and clears its polling and display timers.
@@ -55,13 +55,14 @@ two for independent history. Each attempt rebuilds the failed download's parser 
 Earlier successful downloads remain available within that provider check.
 Saved data stays visible until the whole check succeeds or exhausts its attempts.
 HTTP, timeout, memory-limit, and malformed-data errors get no immediate retry.
+OpenAI gets one attempt per download: a cut-off incident list or Atom feed fails the check.
 
 After live attempts fail, the next check waits 30 seconds. This delay doubles on each
 failure, up to 30 minutes. A successful check resets the failure count.
 A failed provider does not block the others. Failed independent history waits until
 its next configured history attempt. Failure delays are separate from normal refresh intervals.
 
-Status becomes stale after three configured live-check intervals, with a 15-minute minimum. A failed live check is marked offline after its allowed immediate retry, if any.
+Status becomes stale after three configured live-check intervals, with a 15-minute minimum (`isStale` in `src/status.ts`). Stale is a flag, not a label: the last known status and incident cards stay on screen and gain an amber marker. A failed live check changes nothing on screen until its data reaches that age. A provider that has never loaded keeps showing CHECKING.
 
 ## Data and storage
 
@@ -92,7 +93,7 @@ App heap stays at **128 KiB**. Firmware supports up to 512 KiB.
 
 Firmware limits each script file to **250 KiB (256,000 bytes)**. Tests check the compiled `scripts/main.js` against this limit. Prefer readability over smaller code below 95% of the limit (243,200 bytes). See [the firmware constant](https://github.com/busy-app/busybar-firmware/blob/1.3.1/applications/services/js_runner/js_runner_types.h#L22).
 
-Use native HTTP streams with bounded 2 KiB byte slices. Yield to input handling after a 16 ms work budget. The incident parser scans bytes with a switch and jumps over quoted spans with native array searches. It converts only retained fields to text. Update prose is discarded; independent history also discards component metadata. No full incident list is retained.
+Use native HTTP streams with bounded 2 KiB byte slices. Yield to input handling after a 16 ms work budget. Avoid complex regular expressions over JSON strings: during device probes they restarted the firmware. The incident parser scans bytes with a switch and jumps over quoted spans with native array searches. It converts only retained fields to text. Update prose is discarded; independent history also discards component metadata. No full incident list is retained.
 
 Status JSON is limited to 1 KiB. The shared incident parser retains at most 8 KiB for one record after discarding unused arrays. Retained active incident records have a combined 4 KiB budget, including OpenAI component enrichment. OpenAI component-feed entries have a 16 KiB bound. Oversized responses close their streams and report failure.
 
@@ -132,7 +133,7 @@ Local evidence is in `.agents/diagnostics/tls-close/README.md`; Git ignores that
 Adapters reject incomplete incident lists and retain saved data.
 OpenAI component lookup cancels its reader after complete Atom entries for every active incident.
 A missing or cut-off active entry fails the check. Unrelated history need not finish first.
-The retry policy above discards partial records and reuses completed downloads within the check.
+The retry policy above discards partial records and reuses completed downloads within the check. OpenAI does not retry.
 Partial data is never treated as healthy.
 
 See [verification](verification.md) for the host regression and device checks.

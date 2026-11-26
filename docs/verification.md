@@ -12,7 +12,7 @@ npm test
 
 Local captures, reports, diagnostic builds, and old design trials live under `.agents/` in separate subfolders. Git ignores this folder.
 
-Run `npm test` on your computer; no bar or live status-page connection is required. CI runs the same suite. The OpenAI refresh regression runs the compiled app in Node with captured feeds. It checks hold OK, the blue light, saved status and incident cards, cancellation before unrelated history, and rejection of a cut-off active entry. It simulates the firmware's premature EOF; it does not emulate its TLS stack or heap.
+Run `npm test` on your computer; no bar or live status-page connection is required. CI runs the same suite. The OpenAI refresh regression runs the compiled app in Node with captured feeds. It checks hold OK, the blue light (with Debug mode on), saved status and incident cards, cancellation before unrelated history, and rejection of a cut-off active entry. It simulates the firmware's premature EOF; it does not emulate its TLS stack or heap.
 
 To run only this regression, including a fresh build:
 

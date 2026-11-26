@@ -29,6 +29,7 @@ OpenAI uses `src/openai.ts` because its API has no unresolved-incidents endpoint
 Live status and history come from the same response, on the live schedule.
 Component lookup cancels its Atom reader after complete entries for all active incidents.
 A missing or cut-off active entry fails the check. Unrelated history need not finish first.
+OpenAI downloads get no immediate retry; a cut-off incident list or feed waits for the normal backoff.
 
 ## Futbol: reported IP blocks
 

@@ -41,7 +41,8 @@ The summary shows **ALL UP** when every enabled provider has fresh, healthy data
 Providers that need attention rotate every four seconds.
 The wheel selects providers with confirmed issues.
 `UPTIME 1/2` means the first of two affected providers. `! 3` is that provider's incident count.
-**CHECKING**, **OFFLINE**, and **STALE** mean status is pending, a check failed, or saved data is old.
+**CHECKING** means status is still loading. A failed check keeps showing the last known status and retries in the background.
+When that status is older than 15 minutes (or 3 live intervals, if longer), a small amber dot appears in the top-right corner of the front screen and the rear shows `OLD hh:mm UTC`.
 **OFF** means all providers are disabled.
 
 History shows up to 39 UTC days, oldest on the left.
@@ -50,7 +51,7 @@ Unknown days have no visible column. The chart shows reported incident days, not
 
 During an active incident, cards show affected services and elapsed time.
 Cards advance every four seconds. Click OK to browse them with the wheel.
-Hold OK to refresh that provider. A blue square marks a queued or running refresh.
+Hold OK to refresh that provider. With Debug mode on, a blue square marks a queued or running refresh.
 
 Futbol shows reported blocked-IP counts across operators. It does not test your own connection.
 Its history records checks made by Uptime, so it has no data from before those checks.
@@ -60,6 +61,7 @@ Its history records checks made by Uptime, so it has no data from before those c
 Open **Setup** in Uptime's launcher:
 
 - **Provider display**: Logo (default) or Name. Long names bounce; fitting names stay still.
+- **Debug mode**: off by default; shows the blue refresh marker (and its rear mirror) during checks.
 - **Providers → provider → Enabled**: turn a provider on or off. Saved history stays on the bar.
 - **Global refresh → Live / History**: defaults are 5 minutes and 1 hour.
 - **Providers → provider → Live / History**: override an interval or choose Inherit.
