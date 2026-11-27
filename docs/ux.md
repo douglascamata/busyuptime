@@ -133,12 +133,12 @@ Reopen Uptime to apply changes. Firmware saves the choices.
 | Setting | Default and behavior |
 | --- | --- |
 | Provider display | Logo; Name shows fitting labels still and longer labels bouncing |
-| Debug mode | Off; on shows the front blue and rear white refresh markers during checks |
 | Providers → provider → Enabled | On for every provider; off removes it from polling and navigation |
 | Global refresh → Live | 5 minutes |
 | Global refresh → History | 1 hour |
 | Providers → provider → Live / History | Inherit; an explicit duration overrides that global interval |
 | Providers → AWS → Ignore Middle East | On by default; skips Bahrain (`me-south-1`) and UAE (`me-central-1`) incidents |
+| Debug mode | Off; on shows the front blue and rear white refresh markers during checks |
 
 Live choices are 1, 2, 5, 10, 15, 30, or 60 minutes.
 History choices are 15 or 30 minutes, or 1, 3, 6, 12, or 24 hours.

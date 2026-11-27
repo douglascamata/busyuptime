@@ -61,12 +61,12 @@ Its history records checks made by Uptime, so it has no data from before those c
 Open **Setup** in Uptime's launcher:
 
 - **Provider display**: Logo (default) or Name. Long names bounce; fitting names stay still.
-- **Debug mode**: off by default; shows the blue refresh marker (and its rear mirror) during checks.
 - **Providers → provider → Enabled**: turn a provider on or off. Saved history stays on the bar.
 - **Global refresh → Live / History**: defaults are 5 minutes and 1 hour.
 - **Providers → provider → Live / History**: override an interval or choose Inherit.
   OpenAI, Futbol, and GCP have only a Live control.
 - **Providers → AWS → Ignore Middle East**: on by default; ignores Bahrain and UAE regional incidents.
+- **Debug mode**: off by default; shows the blue refresh marker (and its rear mirror) during checks.
 
 Reopen Uptime to apply changes. If all providers are disabled, Back returns to the launcher.
 

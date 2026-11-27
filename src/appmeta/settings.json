@@ -18,12 +18,6 @@
         }
       ]
     },
-    "debug": {
-      "type": "boolean",
-      "label": "Debug mode",
-      "default": false,
-      "description": "Show the refresh marker during checks. Reopen Uptime to apply."
-    },
     "refresh": {
       "type": "group",
       "label": "Global refresh",
@@ -723,6 +717,12 @@
           }
         }
       }
+    },
+    "debug": {
+      "type": "boolean",
+      "label": "Debug mode",
+      "default": false,
+      "description": "Show the refresh marker during checks. Reopen Uptime to apply."
     }
   }
 }
