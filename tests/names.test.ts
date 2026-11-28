@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {execFileSync} from 'node:child_process';
+import {packaged} from './package.ts';
 import {providers} from '../src/providers.ts';
 import {screenElements} from '../src/screens.ts';
 
 function frames(id:string,side:number) {
-  const data=execFileSync('tar',['-xOf','dist/app.douglas.uptime.tgz',`app.douglas.uptime/animations/${id}-${side}.anim`]);
+  const data=packaged(`animations/${id}-${side}.anim`);
   assert.equal(data.toString('ascii',0,8),'bicycle1');
   assert.equal(data[9],side===1?24:132);assert.equal(data[10],side===1?6:9);
   assert.equal(data[11],2);assert.equal(data[16],4);
@@ -58,7 +58,7 @@ test('healthy header and incident status fit beside the provider panel and refre
     assert.ok(status.z_index!>panel.z_index!,'Panel must not cover the status');
     if(showName) {
       const name=get('front-animation-0');
-      const animation=execFileSync('tar',['-xOf','dist/app.douglas.uptime.tgz',`app.douglas.uptime/animations/${providers[0].id}-1.anim`]);
+      const animation=packaged(`animations/${providers[0].id}-1.anim`);
       assert.ok(panel.type==='rectangle');
       assert.equal(name.y!-panel.y!,panel.y!+panel.height!-name.y!-animation[10],'Name frame must have equal vertical margins');
       assert.equal(name.x,panel.x);
@@ -92,7 +92,7 @@ test('every provider logo stays centered in its panel through incidents and refr
     const logo=frame.find(e=>e.type==='image'&&e.path===`images/${provider.id}.png`&&e.display==='front')!;
     assert.ok(panel.type==='rectangle','Missing provider panel');
     // Read the packaged PNG dimensions, not a separate hard-coded layout size.
-    const png=execFileSync('tar',['-xOf','dist/app.douglas.uptime.tgz',`app.douglas.uptime/images/${provider.id}.png`]);
+    const png=packaged(`images/${provider.id}.png`);
     const width=png.readUInt32BE(16),height=png.readUInt32BE(20);
     assert.equal(logo.x!-panel.x!,panel.x!+panel.width!-logo.x!-width,'Horizontal margins must match');
     assert.equal(logo.y!-panel.y!,panel.y!+panel.height!-logo.y!-height,'Vertical margins must match');

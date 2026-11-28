@@ -23,7 +23,7 @@ function harness(block=false) {
     requests++;
     if(block&&requests===1)await new Promise<void>(resolve=>{release=resolve;});
     const body=init.body as string;assert.ok(Buffer.byteLength(body)<4096);
-    const frame=JSON.parse(body);assert.equal(frame.application_name,'app.douglas.uptime.design-demo');
+    const frame=JSON.parse(body);assert.equal(frame.application_name,'io.github.douglascamata.uptime.design-demo');
     for(const e of frame.elements){const old=elements.get(e.id);if(old)assert.equal(old.type,e.type);elements.set(e.id,e);}
     return new Response('{}');
   };

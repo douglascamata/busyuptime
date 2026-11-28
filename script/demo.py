@@ -51,7 +51,7 @@ for item in incidents:
 
 if args.load:
     api = 'http://' + args.host + '/api/storage/'
-    query = urlencode({'path': '/ext/apps_data/jsrunner/app.douglas.uptime.localstorage.json'})
+    query = urlencode({'path': '/ext/apps_data/jsrunner/io.github.douglascamata.uptime.localstorage.json'})
     stored = json.load(urlopen(api + 'read?' + query, timeout=10))
     original_history = stored['data'].get('history-v1')
     stored['data']['demo-v1'] = seed

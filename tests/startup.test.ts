@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
-import {runInNewContext} from 'node:vm';
-const code=execFileSync('tar',['-xOf','dist/app.douglas.uptime.tgz','app.douglas.uptime/scripts/main.js'],{encoding:'utf8'});
+import {packaged, runApp} from './package.ts';
 const tickers: (()=>void)[]=[];
 const settle=async()=>{for(let i=0;i<40;i++){for(const tick of tickers)tick();await new Promise(r=>setImmediate(r));}};
 
@@ -21,7 +19,7 @@ function app(remote:(url:string,options?:RequestInit)=>Promise<Response>, saved 
   const reads:string[]=[];
   const errors:unknown[]=[];
   class Clock extends Date {static now(){return now;}}
-  runInNewContext(code,{
+  runApp({
     Date:Clock,console:{error:(e:unknown)=>errors.push(e)},
     localStorage:{getItem:(k:string)=>{reads.push(k);return storage.get(k)??null;},setItem:(k:string,v:string)=>storage.set(k,v),removeItem:(k:string)=>storage.delete(k)},
     listen:(_type:string,cb:typeof listener)=>{listener=cb;return()=>{detached=true;};},
@@ -192,7 +190,7 @@ test('history failure backs off and does not block cached navigation or overwrit
 });
 
 test('saved display choice controls the front panel without resetting native scrolling on idle redraws',async()=>{
-  const schema=JSON.parse(execFileSync('tar',['-xOf','dist/app.douglas.uptime.tgz','app.douglas.uptime/appmeta/settings.json'],{encoding:'utf8'}));
+  const schema=JSON.parse(packaged('appmeta/settings.json').toString('utf8'));
   assert.equal(schema.fields.provider_display.default,'logo');
   for(const mode of ['logo','name']) {
     const runtime=app(async()=>{throw new Error('Unexpected remote request');},cached(60000,60000),mode);
@@ -234,7 +232,7 @@ test('settings load before monitoring; a failed settings read uses enabled defau
 });
 
 test('refresh settings expose only independent jobs and provider overrides default to inheritance',()=>{
-  const schema=JSON.parse(execFileSync('tar',['-xOf','dist/app.douglas.uptime.tgz','app.douglas.uptime/appmeta/settings.json'],{encoding:'utf8'}));
+  const schema=JSON.parse(packaged('appmeta/settings.json').toString('utf8'));
   const global=schema.fields.refresh.fields;
   assert.equal(global.live.default,'5');assert.equal(global.history.default,'60');
   assert.equal(global.live.label,'Live');assert.equal(global.history.label,'History');

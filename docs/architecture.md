@@ -27,7 +27,7 @@ See [providers](providers.md) for adapter contracts and [UX](ux.md) for screen b
 
 ## Startup and lifecycle
 
-`src/main.ts` builds into `scripts/main.js`. The firmware runs that script once.
+`src/main.ts` builds into `scripts/main.js`, which imports the app's other modules from `scripts/`. The firmware runs it once.
 It calls synchronous `main()` at the end. The entry point exports nothing.
 The app stays alive while an input listener, timer, or fetch remains pending.
 
@@ -91,7 +91,7 @@ within the same UTC day. New-day history reads rebuild the window before saving 
 
 App heap stays at **128 KiB**. Firmware supports up to 512 KiB.
 
-Firmware limits each script file to **250 KiB (256,000 bytes)**. Tests check the compiled `scripts/main.js` against this limit. Prefer readability over smaller code below 95% of the limit (243,200 bytes). See [the firmware constant](https://github.com/busy-app/busybar-firmware/blob/1.3.1/applications/services/js_runner/js_runner_types.h#L22).
+Firmware limits each script file to **250 KiB (256,000 bytes)**. Tests check every compiled file in `scripts/` against this limit. Prefer readability over smaller code below 95% of the limit (243,200 bytes). See [the firmware constant](https://github.com/busy-app/busybar-firmware/blob/1.3.1/applications/services/js_runner/js_runner_types.h#L22).
 
 Use native HTTP streams with bounded 2 KiB byte slices. Yield to input handling after a 16 ms work budget. Avoid complex regular expressions over JSON strings: during device probes they restarted the firmware. The incident parser scans bytes with a switch and jumps over quoted spans with native array searches. It converts only retained fields to text. Update prose is discarded; independent history also discards component metadata. No full incident list is retained.
 

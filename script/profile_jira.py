@@ -13,7 +13,7 @@ root = Path(__file__).resolve().parent.parent
 temp_base = Path.home() / "code/tmp/uptime-optimize-25325b"
 temp_base.mkdir(parents=True, exist_ok=True)
 work = Path(tempfile.mkdtemp(prefix="profile-", dir=temp_base))
-app = "app.douglas.uptime"
+app = "io.github.douglascamata.uptime"
 probe = app + ".manual-probe"
 base = f"http://{args.host}/api"
 
@@ -209,7 +209,7 @@ s = patch(
 )
 p.write_text(s)
 subprocess.run(
-    [str(root / "node_modules/.bin/busy-cli"), "build", "--bundle"],
+    [str(root / "node_modules/.bin/busy-cli"), "build"],
     cwd=work,
     check=True,
 )

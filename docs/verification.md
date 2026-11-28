@@ -33,7 +33,9 @@ Press the top button, then:
 
 The optional device check exercises the top button, wheel, and refresh. It verifies that boot time stays unchanged, screens change, and no new JS fatal event appears. It saves the result in .agents/screenshots/device-verification.json.
 
-Capture reads actual device pixels from /api/screen. It saves native images and enlarged copies. Pillow is used on the Mac for capture and asset generation.
+Capture reads actual device pixels from /api/screen. It saves native images and enlarged copies under `.agents/screenshots/`. Pillow is used on the Mac for capture and asset generation.
+
+For the catalog, add `--catalog`. Over Wi-Fi, pass `--host <address> --password-file <file>`. It also saves the native front image as `screenshots/<name>.png` (72×16) and the back image as `screenshots/back-<name>.png` (160×80). These files are tracked, so check them before committing.
 
 ## Startup and input profiling
 

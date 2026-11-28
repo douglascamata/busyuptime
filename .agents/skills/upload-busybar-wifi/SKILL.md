@@ -7,7 +7,7 @@ description: >-
 
 # Upload Uptime to the BUSY Bar over Wi-Fi
 
-Deploy a freshly built `dist/app.douglas.uptime.tgz` package to the BUSY Bar over its Wi-Fi interface.
+Deploy a freshly built `dist/io.github.douglascamata.uptime.tgz` package to the BUSY Bar over its Wi-Fi interface.
 
 ## Device connection & authentication
 
@@ -19,18 +19,18 @@ Deploy a freshly built `dist/app.douglas.uptime.tgz` package to the BUSY Bar ove
 
 ## Step 1: Build and verify the package
 
-Rebuild `dist/app.douglas.uptime.tgz` with `mise` and `uv` so the bundle and all assets are up to date:
+Rebuild `dist/io.github.douglascamata.uptime.tgz` with `mise` and `uv` so the bundle and all assets are up to date:
 
 ```sh
 mise exec -- uv run --with pillow npm run typecheck
 mise exec -- uv run --with pillow npm test
 ```
 
-Confirm `dist/app.douglas.uptime.tgz` exists and all tests pass before uploading.
+Confirm `dist/io.github.douglascamata.uptime.tgz` exists and all tests pass before uploading.
 
 ## Step 2: Stop Uptime before installing (required)
 
-> **Important:** Installing or updating `app.douglas.uptime` while Uptime is actively running on the bar fails at `POST /api/apps/install` with `400 Bad Request` and can leave `/ext/user_assets/app.douglas.uptime/` partially wiped (missing icons and `404` on settings). Always stop Uptime first.
+> **Important:** Installing or updating `io.github.douglascamata.uptime` while Uptime is actively running on the bar fails at `POST /api/apps/install` with `400 Bad Request` and can leave `/ext/user_assets/io.github.douglascamata.uptime/` partially wiped (missing icons and `404` on settings). Always stop Uptime first.
 
 - **Web UI:** Check the live device preview at the top of `http://192.168.1.40/`. If Uptime is running, either open **Uptime** and click **Stop**, or open **Clock** and click **Start** to cleanly stop Uptime.
 - **CLI:** Stop any running app first (`409` simply means no app is currently running):
@@ -44,7 +44,7 @@ Confirm `dist/app.douglas.uptime.tgz` exists and all tests pass before uploading
 
 1. Check `preview_status` first. Reuse the user's open `http://192.168.1.40/` tab if available; otherwise open it and ask the user to log in.
 2. Navigate to the **Apps** tab and click **+ Add app** (or open **Uptime** and click **Update app**).
-3. Upload the absolute path `<repo-root>/dist/app.douglas.uptime.tgz` to the dialog's `<input type="file">` (`Choose File`).
+3. Upload the absolute path `<repo-root>/dist/io.github.douglascamata.uptime.tgz` to the dialog's `<input type="file">` (`Choose File`).
 4. Click **Upload** to stage the package (`POST /api/apps/stage` → `200`).
 5. When the confirmation card appears (`Uptime • Douglas • v0.1.0`), click **Install app** (or **Update app**) (`POST /api/apps/install` → `200`).
 6. Confirm the **"App installed"** notification appears.

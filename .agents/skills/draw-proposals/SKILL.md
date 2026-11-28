@@ -37,13 +37,13 @@ What it can and cannot do (checked at revision `46648bc`):
 
 - It has `POST`/`DELETE /api/display/draw`, `POST /api/input` and asset uploads. It has **no** `/api/screen`, and it does **not** run JerryScript apps, so the Uptime package cannot be installed or run there.
 - Upload each image an element uses under the app's name, so `images/…` paths resolve:
-  `curl -X POST "http://127.0.0.1:18080/api/assets/upload?application_name=app.douglas.uptime&file=images/<name>.png" -H 'content-type: application/octet-stream' --data-binary @src/images/<name>.png`
+  `curl -X POST "http://127.0.0.1:18080/api/assets/upload?application_name=io.github.douglascamata.uptime&file=images/<name>.png" -H 'content-type: application/octet-stream' --data-binary @src/images/<name>.png`
 - Colours are a close approximation: the front LED view applies gamma 0.35 and a slight glow.
 - It does **not** render `xpmbitmap` elements; they draw nothing. For bitmap shapes (markers, small icons), make a tiny PNG in your scratch folder, upload it as an asset, and draw it as an `image` element.
 
 ## 2. Draw each option
 
-Open `http://127.0.0.1:18080/` in a preview tab you own. From that page, `POST /api/display/draw` with `{"application_name":"app.douglas.uptime","priority":50,"elements":[…]}`, building elements the way `src/screens.ts` does: the same fonts, colours (`#RRGGBBAA`), positions and image paths. Keep the 18-slot limits from `AGENTS.md` in mind, so the proposal can actually ship. Clear between options with `DELETE /api/display/draw?application_name=app.douglas.uptime`.
+Open `http://127.0.0.1:18080/` in a preview tab you own. From that page, `POST /api/display/draw` with `{"application_name":"io.github.douglascamata.uptime","priority":50,"elements":[…]}`, building elements the way `src/screens.ts` does: the same fonts, colours (`#RRGGBBAA`), positions and image paths. Keep the 18-slot limits from `AGENTS.md` in mind, so the proposal can actually ship. Clear between options with `DELETE /api/display/draw?application_name=io.github.douglascamata.uptime`.
 
 Design every option to the [BUSY Bar JavaScript app design guidelines](https://github.com/busy-app/busybar-firmware/blob/dev/applications_js/AGENTS.md#design-guidelines) unless the user says otherwise: for example, at most 2 lines of front text, `small` as the base font, a short unit on every number, status colour on one element only, and a centred content block with at least a 1 px margin. In the sheet, name any guideline an option departs from.
 
@@ -71,6 +71,6 @@ Use the bar only if the emulator can't show the proposal, and say that you are u
 
 1. Pause Uptime: `POST /api/apps/launch?app_id=app.busy.clock`.
 2. Draw as in step 2, with `priority` above Clock's, then capture with `GET /api/screen?display=0|1`.
-3. Clean up: `DELETE /api/display/draw?application_name=app.douglas.uptime`, then relaunch Uptime with `POST /api/apps/launch?app_id=app.douglas.uptime`.
+3. Clean up: `DELETE /api/display/draw?application_name=io.github.douglascamata.uptime`, then relaunch Uptime with `POST /api/apps/launch?app_id=io.github.douglascamata.uptime`.
 
 On the real bar, the firmware's status icons cover the rear screen from about x=149. Keep rear content left of that.

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-How AI coding agents should work on `Uptime` (`app.douglas.uptime`), a JavaScript application for the BUSY Bar. The app runs on the bar itself, in the firmware's embedded [JerryScript](https://compat-table.github.io/compat-table/es2016plus/#jerryscript3_0_0) runtime. It is not Node.js and not a browser.
+How AI coding agents should work on `Uptime` (`io.github.douglascamata.uptime`), a JavaScript application for the BUSY Bar. The app runs on the bar itself, in the firmware's embedded [JerryScript](https://compat-table.github.io/compat-table/es2016plus/#jerryscript3_0_0) runtime. It is not Node.js and not a browser.
 
 This file covers how to behave. **What the app does** is documented in `docs/`. Read the relevant guide before changing behaviour, and keep it accurate when behaviour changes:
 
@@ -43,7 +43,7 @@ The BUSY Bar firmware is an external dependency of this app.
 
 ## Lifecycle
 
-`src/main.ts` (or `src/main.js`) is a script, not a module. The firmware runs it once from top to bottom; it must not export anything and must call `main()` at the end. **`main()` is not run in a loop.** The app stays alive only while an input listener, a pending timer, or an unsettled `fetch` remains. See [architecture](docs/architecture.md#startup-and-lifecycle).
+`src/main.ts` (or `src/main.js`) is the entry point. It may import the app's other modules, but it must not export anything. The firmware runs it once from top to bottom and must call `main()` at the end. **`main()` is not run in a loop.** The app stays alive only while an input listener, a pending timer, or an unsettled `fetch` remains. See [architecture](docs/architecture.md#startup-and-lifecycle).
 
 - Keep the reason the app stays alive explicit: one listener or timer per thing the app is doing.
 - To quit, release everything: clear every timer, unbind every listener, and let outstanding fetches settle. There is no exit function; releasing the last handle is the exit.
@@ -111,7 +111,8 @@ The JavaScript runtime, the bar's HTTP server, and the rest of the firmware shar
 - Report failures with `console.error` and a stable app prefix. One failed request must not stop timers or input handling.
 - Put resources under `src/images`, `src/animations`, and `src/sounds` in formats the bar reads (`.png`/`.image`, `.anim`, `.snd`).
 - Prefer readable code over a smaller script below 95% of the firmware's 250 KiB script limit (243,200 bytes). At or above that threshold, review size reductions before trading away readability.
-- Keep this file, `README.md`, and the relevant guides in `docs/` accurate when conventions or behaviour change. Put behaviour in `docs/`, and only agent instructions here.
+- Build with plain `busy-cli build`, as the BUSY Apps Catalog does. Never add `--bundle`; see [development](docs/development.md#catalog-submission).
+- Keep this file, `README.md`, `DESCRIPTION.md` (the catalog page, for BUSY Bar owners), and the relevant guides in `docs/` accurate when conventions or behaviour change. Put behaviour in `docs/`, and only agent instructions here.
 
 ## Before finishing
 

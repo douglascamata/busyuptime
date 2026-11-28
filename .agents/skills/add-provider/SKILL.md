@@ -9,7 +9,7 @@ description: >-
 
 # Add a Status Provider to Uptime
 
-Add a new cloud or developer service provider to `app.douglas.uptime` while respecting the BUSY Bar's severely constrained MCU and embedded JerryScript 3.0.0 runtime.
+Add a new cloud or developer service provider to `io.github.douglascamata.uptime` while respecting the BUSY Bar's severely constrained MCU and embedded JerryScript 3.0.0 runtime.
 
 ## 1. Hardware & JerryScript Performance Constraints (Read First)
 
@@ -82,6 +82,6 @@ Follow the BUSY Bar JavaScript app icon guidelines:
    ```sh
    mise exec -- npm run typecheck
    mise exec -- uv run --with pillow npm test
-   tar -xOf dist/app.douglas.uptime.tgz app.douglas.uptime/scripts/main.js | wc -c
+   tar -xOf dist/io.github.douglascamata.uptime.tgz io.github.douglascamata.uptime/scripts/main.js | wc -c
    ```
    Confirm `scripts/main.js` stays well under the 256,000-byte firmware limit (and as lean as possible for the 128 KiB JerryScript heap).

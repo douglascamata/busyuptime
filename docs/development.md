@@ -18,17 +18,20 @@ To run standalone Python scripts or the local icon workshop:
     uv run --with pillow python3 script/build_icons.py
     mise exec -- uv run --with pillow npm run icons
 
-The installable file is `dist/app.douglas.uptime.tgz`. Installation uses USB address `10.0.4.20`.
+The installable file is `dist/io.github.douglascamata.uptime.tgz`. Installation uses USB address `10.0.4.20`.
 To stop the app:
 
     npm run app:stop
 
 `npm test` builds the device package before running the host tests.
 `npm run build` builds it without running tests. Do not edit `dist/`; it is generated.
+The build ends with a plain `busy-cli build`, the command the BUSY Apps Catalog runs. Each module becomes its own file in `scripts/`, and `scripts/main.js` imports them. Do not add `--bundle`: the catalog publishes the unbundled build, so test that one.
+The catalog installs with `npm ci --ignore-scripts` and runs only `busy-cli build`, so it never runs our generators. Commit `src/appmeta/settings.json`, `src/name_motion.json` and `src/unit_widths.json` whenever they change.
+`npm test` loads the packaged modules with Node's `vm` module loader (`tests/package.ts`), so it runs Node with `--experimental-vm-modules`.
 Only `src/` is scanned for app code and resources.
 The entry point must remain `main.ts` or `main.js`.
 
-The manifest is `src/appmeta/manifest.json`. It defines app ID `app.douglas.uptime`,
+The manifest is `src/appmeta/manifest.json`. It defines app ID `io.github.douglascamata.uptime`,
 name, semver version, minimum HTTP API version, and the 128 KiB heap.
 Keep the API version no higher than the app needs.
 
@@ -37,6 +40,16 @@ The device runtime has no Node.js or browser globals such as `fs`, `process`, or
 Put displayable resources under `src/images`, `src/animations`, and `src/sounds`
 using `.png`/`.image`, `.anim`, and `.snd` formats.
 Other formats are packaged under `resources/` and cannot be displayed by the bar.
+
+## Catalog submission
+
+The BUSY Apps Catalog builds the commit named in its `manifest.yml` and reads these files from it:
+
+- `LICENSE`: MIT.
+- `DESCRIPTION.md`: the app page text, written for BUSY Bar owners. Its manifest field is `description: "@DESCRIPTION.md"`. It allows only level 1–2 headings, bold, italic, lists and links, up to 4,000 characters. Keep it in step with the README when behaviour changes.
+- `screenshots/`: front screenshots (PNG, 72×16) and optional back screenshots (PNG, 160×80), captured from the bar or the official emulator with `script/capture.py --catalog`. The first front screenshot is the card cover.
+
+Before opening a catalog pull request, raise `version` in `src/appmeta/manifest.json` for every update. See the [catalog's contribution guide](https://github.com/busy-app/busy-apps-catalog/blob/main/CONTRIBUTING.md).
 
 ## Generated settings and names
 

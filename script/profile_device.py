@@ -16,7 +16,7 @@ parser.add_argument('--cold', action='store_true', help='Start the probe without
 args = parser.parse_args()
 root = Path(__file__).resolve().parent.parent
 base = f'http://{args.host}/api'
-app = 'app.douglas.uptime'
+app = 'io.github.douglascamata.uptime'
 probe = app + '.profile'
 
 def request(path, data=None, method=None):
@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory(prefix='uptime-profile-', dir=temp_base) as fol
     code = replace(code, '    if (event.key === "encoder") {', '''    if (event.key === "encoder" || event.action === "short") inputAt = Date.now();
     if (event.key === "encoder") {''')
     main.write_text(code)
-    subprocess.run([str(root / 'node_modules/.bin/busy-cli'), 'build', '--bundle'], cwd=folder, check=True)
+    subprocess.run([str(root / 'node_modules/.bin/busy-cli'), 'build'], cwd=folder, check=True)
     boot = request('/status/system')['boot_time']
     stop()
     saved = request(storage(app))

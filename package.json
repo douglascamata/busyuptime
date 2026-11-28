@@ -7,8 +7,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc",
-    "build": "node script/build_settings.ts && python3 script/build_names.py && busy-cli build --bundle",
-    "test": "npm run build && node --test tests/*.test.ts",
+    "build": "node script/build_settings.ts && python3 script/build_names.py && busy-cli build",
+    "test": "npm run build && node --experimental-vm-modules --test tests/*.test.ts",
     "app:install": "busy-cli app install",
     "app:uninstall": "busy-cli app uninstall",
     "app:run": "busy-cli app run",

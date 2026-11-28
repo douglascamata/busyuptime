@@ -20,7 +20,7 @@ npm run app:install
 npm run app:run
 ```
 
-The package is `dist/app.douglas.uptime.tgz`. Installation uses USB address `10.0.4.20`.
+The package is `dist/io.github.douglascamata.uptime.tgz`. Installation uses USB address `10.0.4.20`.
 To stop the app from your Mac, run `npm run app:stop`.
 
 ## Controls
@@ -77,3 +77,11 @@ Reopen Uptime to apply changes. If all providers are disabled, Back returns to t
 - [Providers](docs/providers.md): adapters, feed behavior, and adding a provider.
 - [Development](docs/development.md): builds, generated assets, artwork, and demos.
 - [Verification](docs/verification.md): tests, device checks, screenshots, and recorded measurements.
+
+## License
+
+Uptime is released under the [MIT License](LICENSE).
+
+## Trademarks
+
+Uptime is an independent app. It is not affiliated with, endorsed by or sponsored by GitHub, OpenAI, Anthropic, Atlassian, Amazon Web Services, Microsoft, Google or Hay ahora fútbol. All product names, company names and logos, including the pixel-art icons, are trademarks of their respective owners. Uptime uses them only to show which service each status comes from.

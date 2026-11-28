@@ -1,7 +1,7 @@
 import { screenElements } from "../src/screens.ts";
 import type { History } from "../src/status.ts";
 
-const APP = "app.douglas.uptime.design-demo";
+const APP = "io.github.douglascamata.uptime.design-demo";
 export interface DemoSeed {
   at: number;
   providers: { id: string; name: string; history: History }[];

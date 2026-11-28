@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {execFileSync} from 'node:child_process';
-import {runInNewContext} from 'node:vm';
 import {readFileSync} from 'node:fs';
-
-const code = execFileSync('tar',['-xOf','dist/app.douglas.uptime.tgz','app.douglas.uptime/scripts/main.js'],{encoding:'utf8'});
+import {runApp, scripts} from './package.ts';
 
 test('compiled app handles navigation, failure, backoff, and quit without blanking the display', async () => {
-  assert.ok(Buffer.byteLength(code) <= 250 * 1024, 'Compiled script exceeds the firmware limit of 250 KiB');
-  assert.doesNotMatch(code, /busy_regular_|registerFontMaps|AbortController|openapi-fetch/, 'Heavy or unsupported runtime code entered the device bundle');
+  assert.ok(scripts.has('main.js'), 'The package must start from scripts/main.js');
+  for (const [name, code] of scripts) {
+    assert.ok(Buffer.byteLength(code) <= 250 * 1024, `scripts/${name} exceeds the firmware limit of 250 KiB`);
+    assert.doesNotMatch(code, /busy_regular_|registerFontMaps|AbortController|openapi-fetch/, `Heavy or unsupported runtime code entered scripts/${name}`);
+  }
   let listener: (event: object) => void = () => {};
   const timers = new Map<number,{callback:()=>void;ms:number}>();
   let timerId = 0;
@@ -58,7 +58,7 @@ test('compiled app handles navigation, failure, backoff, and quit without blanki
     for(const [id,timer] of timers) if(timer.ms===1){timers.delete(id);timer.callback();}
     await new Promise(resolve=>setImmediate(resolve));
   } };
-  runInNewContext(code,context);
+  runApp(context);
   await settle();
   assert.ok([...elements.values()].some(e=>e.text==='ALL UP'));
   for(let i=0;i<100;i++) {listener({key:'start',action:'short'});await settle();assert.equal(elements.size,18);}
@@ -134,7 +134,7 @@ test('demo cards support auto advance, wheel focus, both exit buttons, and clean
   };
   const hasAutoTimer=()=>[...timers.values()].some(timer=>timer.ms===4000);
   const name=()=>elements.get('front-text-1')?.text;
-  runInNewContext(code,context);
+  runApp(context);
   await settle();
   assert.equal(storage.has('demo-v1'),false);
   assert.equal(storage.get('history-v1'),savedHistory);
@@ -173,7 +173,7 @@ test('demo cards support auto advance, wheel focus, both exit buttons, and clean
   assert.equal(storage.get('history-v1'),savedHistory);
   await input('back');await fire(0);
   assert.equal(timers.size,0,'No card or freshness timer may outlive quit');
-  runInNewContext(code,context);
+  runApp(context);
   await settle();
   assert.ok(liveRequests>=2,'Restart must return to live polling');
   assert.ok(frames.at(-1)!.elements.some(e=>e.text==='ALL UP'));

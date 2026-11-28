@@ -15,7 +15,7 @@ parser.add_argument('--host', default='10.0.4.20')
 parser.add_argument('--load', action='store_true', help='Install and leave the demo running')
 args = parser.parse_args()
 root = Path(__file__).resolve().parent.parent
-app = 'app.douglas.uptime'
+app = 'io.github.douglascamata.uptime'
 demo = app + '.design-demo'
 base = 'http://' + args.host + '/api'
 
@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory(dir=scratch) as temp:
     (work / 'src/daily_demo.json').write_text(json.dumps(seed))
     (work / 'src/main.ts').write_text('import {startDemo, type DemoSeed} from "./daily_demo.ts";\nimport seed from "./daily_demo.json" with {type:"json"};\nstartDemo(seed as DemoSeed);\n')
     subprocess.run([str(root / 'node_modules/.bin/tsc')], cwd=work, check=True)
-    subprocess.run([str(root / 'node_modules/.bin/busy-cli'), 'build', '--bundle'], cwd=work, check=True)
+    subprocess.run([str(root / 'node_modules/.bin/busy-cli'), 'build'], cwd=work, check=True)
     archive = output / (demo + '.tgz')
     shutil.copy(work / ('dist/' + demo + '.tgz'), archive)
 (output / 'seed.json').write_text(json.dumps(seed, indent=2) + '\n')
