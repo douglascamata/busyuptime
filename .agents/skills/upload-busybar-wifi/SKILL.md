@@ -51,12 +51,17 @@ Confirm `dist/io.github.douglascamata.uptime.tgz` exists and all tests pass befo
 
 ### Option B: `busy-cli` over Wi-Fi
 
-With the password provided via a secure secret file (`$PASSWORD_FILE`):
+With the password provided via a secure secret file (`$PASSWORD_FILE`), always run all three commands in this order, even when you believe nothing is running:
 
 ```sh
+mise exec -- npx busy-cli app stop --addr 192.168.1.40 --password "$(cat "$PASSWORD_FILE")"
 mise exec -- npx busy-cli app install --addr 192.168.1.40 --password "$(cat "$PASSWORD_FILE")"
 mise exec -- npx busy-cli app run --addr 192.168.1.40 --password "$(cat "$PASSWORD_FILE")"
 ```
+
+Write the flags out on each command. Do not collect them in a shell variable: zsh does not split it into words, and `busy-cli` rejects the result as one unknown option.
+
+If you skipped the stop, `install` fails with `400 Bad Request` and `run` then reports *"No app with this id is installed"*. The package is not at fault: any build, including the committed one, fails the same way. Run `stop`, then `install` and `run` again.
 
 ## Step 4: Launch and verify
 

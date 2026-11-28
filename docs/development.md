@@ -10,6 +10,7 @@ Use Node 24 or 25, Python 3, and Pillow. `.nvmrc` specifies Node 24. On macOS wi
     mise exec -- npm ci
     mise exec -- npm run typecheck
     mise exec -- uv run --with pillow npm test
+    mise exec -- npm run app:stop
     mise exec -- npm run app:install
     mise exec -- npm run app:run
 
@@ -19,6 +20,7 @@ To run standalone Python scripts or the local icon workshop:
     mise exec -- uv run --with pillow npm run icons
 
 The installable file is `dist/io.github.douglascamata.uptime.tgz`. Installation uses USB address `10.0.4.20`.
+Stop the app before installing. While Uptime is running, the install fails with `400 Bad Request`, and the bar may then lose the app's installed icons and settings.
 To stop the app:
 
     npm run app:stop

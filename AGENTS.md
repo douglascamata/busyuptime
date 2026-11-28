@@ -27,6 +27,11 @@ Follow the official [BUSY Bar JavaScript app design guidelines](https://github.c
 - Use the BUSY Bar emulator for screenshots and the icon workshop when the user wants to edit a drawing. Touch the real bar only when neither can show it.
 - Follow the `draw-proposals` skill in [.agents/skills/draw-proposals/SKILL.md](.agents/skills/draw-proposals/SKILL.md).
 
+## Installing on the bar
+
+- Follow the `upload-busybar-wifi` skill in [.agents/skills/upload-busybar-wifi/SKILL.md](.agents/skills/upload-busybar-wifi/SKILL.md) to build, install, and launch Uptime.
+- Always stop the running app before installing (`busy-cli app stop`, then `app install`, then `app run`). Installing over a running Uptime fails with `400 Bad Request`.
+
 ## Platform reference
 
 - Consult https://developer.busy.app/javascript-applications.html for JavaScript app limits, packaging rules, heap size, and supported APIs. The documented heap default is 128 KiB; the maximum is 512 KiB.

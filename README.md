@@ -16,12 +16,13 @@ Connect the bar by USB, then run:
 npm ci
 npm run typecheck
 npm test
+npm run app:stop
 npm run app:install
 npm run app:run
 ```
 
 The package is `dist/io.github.douglascamata.uptime.tgz`. Installation uses USB address `10.0.4.20`.
-To stop the app from your Mac, run `npm run app:stop`.
+To stop the app from your Mac, run `npm run app:stop`. Always stop it before installing a new build: installing while Uptime is running fails with `400 Bad Request`.
 
 ## Controls
 
