@@ -58,12 +58,14 @@ test('football detail shows the compact live IP count without incident cards, di
     assert.deepEqual(current.affected, []);
     const frame = screenElements(provider, current, true, 'ISSUES', now);
     const front = frame.filter(e => e.display === 'front');
-    // One small line: the red alert icon, 3 px gap, then the count, centred together left of the panel.
+    // One small line: the red alert icon, 3 blank columns after its mark (icon x+2 to x+4), then the count, centred together left of the panel.
     const text = front.find(e => e.type === 'text' && e.text === shown)!;
     const icon = front.find(e => e.type === 'image' && e.path === 'images/alert-FF4040-1.png')!;
     assert.ok(text?.type === 'text' && icon?.type === 'image', shown);
-    assert.deepEqual([text.font, text.color, text.y, icon.y, icon.x], ['small', '#D6DEE4FF', 3, 4, text.x! - 10]);
-    assert.ok(Math.abs(icon.x! - (52 - text.x! - smallWidth(shown))) <= 1, 'The icon and count are centred left of the panel');
+    assert.deepEqual([text.font, text.color, text.y, icon.y, icon.x], ['small', '#D6DEE4FF', 3, 4, text.x! - 8]);
+    // Lit pixels run from the alert's mark (icon x+2) to the count's last glyph; each glyph ends in a 1 px gap.
+    const left = icon.x! + 2, right = 54 - (text.x! + smallWidth(shown) - 1);
+    assert.ok(Math.abs(left - right) <= 1, `The icon and count are centred left of the panel (${left} vs ${right})`);
     assert.ok(front.some(e => e.type === 'image' && e.path === 'images/futbol.png'));
     assert.ok(!front.some(e => e.type === 'xpmbitmap' && e.data !== '! XPM2\n1 1 1 1\n. c None\n.'), 'No strip or scrollbar');
     // The rear has room for the full count.

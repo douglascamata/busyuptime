@@ -232,9 +232,9 @@ test('detail shows the affected component and how long on two lines, with a scro
   await settle();await runtime.input('start');
   assert.equal(runtime.logo(),'images/anthropic.png','Detail opens the provider shown on the summary');
   const name=runtime.get('front-text-1');
-  assert.deepEqual([name.text,name.x,name.y,name.font,name.color,name.align],['Claude D.',26,0,'small','#FF4040FF','top_mid'],'Long names are cut to 9 characters, in the status colour');
+  assert.deepEqual([name.text,name.x,name.y,name.font,name.color],['Claude D.',12,0,'small','#FF4040FF'],'Long names are cut to 9 characters, in the status colour, centred by their lit pixels');
   const elapsed=runtime.get('front-text-2');
-  assert.deepEqual([elapsed.text,elapsed.x,elapsed.y,elapsed.font,elapsed.color,elapsed.align],['92h7m',26,8,'small',WHITE,'top_mid']);
+  assert.deepEqual([elapsed.text,elapsed.x,elapsed.y,elapsed.font,elapsed.color],['92h7m',17,8,'small',WHITE]);
   assert.equal(runtime.get('front-image-1').opacity,0,'A card has no separate status mark');
   const bar=runtime.get('front-xpmbitmap-0');
   assert.deepEqual([bar.x,bar.y],[1,1]);

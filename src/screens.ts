@@ -40,6 +40,21 @@ export function smallWidth(value: string): number {
   return width;
 }
 
+/** Lit width of a `small` line: every glyph is lit from its first column and ends in a 1 px gap. */
+function smallInk(value: string): number {
+  return value ? smallWidth(value) - 1 : 0;
+}
+
+/** Left edge that centres `width` lit pixels in the detail area left of the panel. */
+function detailLeft(width: number): number {
+  return Math.round((PANEL_X - width) / 2);
+}
+
+/** A `small` line centred by its lit pixels in the detail area. */
+function detailLine(value: string, y: number, color: string): Element {
+  return text(value, detailLeft(smallInk(value)), y, color, "small");
+}
+
 /** Cuts a name to `room` pixels in the `small` font, ending in "." when it is shortened. */
 export function fitSmall(value: string, room: number): string {
   if (smallWidth(value) <= room) return value;
@@ -90,14 +105,16 @@ const THUMB_MIN = 3;
 // Detail provider panel: 18 px wide at the right edge, the 16 px logo with 1 px on each side.
 const PANEL_X = 54;
 const PANEL_WIDTH = 18;
-// Detail text centres in the 54 px left of the panel. Names keep clear of the scrollbar at x=1
-// and of the debug refresh marker at x=50.
-const DETAIL_CENTER = 26;
+// Detail content centres by its visible pixels in the 54 px left of the panel (x 0–53).
+// Names keep clear of the scrollbar at x=1 and of the debug refresh marker at x=50.
 const DETAIL_ROOM = 44;
 const DETAIL_MARKER_X = 50;
-// Status icons are 7×7; a 3 px gap separates the icon from its label.
+// Status icons are 7×7; 3 blank columns separate the icon's lit pixels from its label.
 const ICON_SIZE = 7;
 const ICON_GAP = 3;
+// The alert icon lights only its middle 3 columns, from x+2; the others light all 7.
+const ALERT_INK_LEFT = 2;
+const ALERT_INK_WIDTH = 3;
 
 /** Which card is shown out of how many, and whether the user is browsing manually. */
 export interface CardPosition { index: number; count: number; browsing: boolean }
@@ -241,21 +258,19 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
     if (card) {
       // Two `small` lines centred left of the panel: the affected service, then how long it has lasted.
       // The service name carries the status colour, as the provider name does on the summary.
-      const name = text(fitSmall(card.name, DETAIL_ROOM), DETAIL_CENTER, 0, color + "FF", "small");
-      const duration = text(card.duration, DETAIL_CENTER, 8, WHITE, "small");
-      name.align = duration.align = "top_mid";
-      front.push(name, duration);
+      front.push(detailLine(fitSmall(card.name, DETAIL_ROOM), 0, color + "FF"), detailLine(card.duration, 8, WHITE));
       // Several cards add the scrollbar at the left edge; the text keeps its place.
       if (cards > 1) front.push(scrollbar({ index: cardIndex, count: cards, browsing }));
     } else if (label === CHECKING) {
-      const checkingText = text("CHECKING...", DETAIL_CENTER, 3, WHITE, "small");
-      checkingText.align = "top_mid";
-      front.push(checkingText);
+      front.push(detailLine("CHECKING...", 3, WHITE));
     } else {
       // A status icon and one `small` line, centred together: ALL UP, ISSUES, or a count such as "1234 IPs".
       const value = counted ? issueDescription(provider, current!) : label;
-      const x = DETAIL_CENTER - Math.round((ICON_SIZE + ICON_GAP + smallWidth(value)) / 2);
-      front.push(statusIcon(counted ? ISSUES : label, iconColor, x, 4, 1), text(value, x + ICON_SIZE + ICON_GAP, 3, WHITE, "small"));
+      // Centre the lit block, from the icon's first lit column to the label's last; the gap is measured from lit pixels too.
+      const shape = counted ? ISSUES : label;
+      const [inkLeft, inkWidth] = shape === ISSUES ? [ALERT_INK_LEFT, ALERT_INK_WIDTH] : [0, ICON_SIZE];
+      const left = detailLeft(inkWidth + ICON_GAP + smallInk(value));
+      front.push(statusIcon(shape, iconColor, left - inkLeft, 4, 1), text(value, left + inkWidth + ICON_GAP, 3, WHITE, "small"));
     }
 
     const checkedText = hhmm ? `CHECKED ${hhmm} UTC` : "";

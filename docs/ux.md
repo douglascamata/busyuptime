@@ -58,8 +58,8 @@ The left 54 pixels hold the status or incident card. The right 18 pixels identif
 The rear display shows the full provider name across the top.
 Provider display can be Logo or Name; see Settings below.
 
-Front text uses the `small` font and centres on x=26.
-Without a card, a 7×7 status icon and one `small` line sit together in the middle: the icon at y=4 and the text at y=3, 3 px apart.
+Front text uses the `small` font and centres by its lit pixels in the left 54 pixels; see [display layout](#display-layout).
+Without a card, a 7×7 status icon and one `small` line sit together in the middle: the icon at y=4 and the text at y=3, with 3 blank columns between the icon's lit pixels and the text.
 Healthy status uses a green check and ALL UP. Issues without a listed component use an alert and ISSUES.
 `CHECKING...` appears alone, centred, until the provider's first check finishes.
 Stale data keeps its status icon, and the whole front detail (text, icons, and logo or name) dims to 50%; the dark panel keeps its colour.
@@ -159,6 +159,11 @@ The provider's 16×16 logo sits at (55, 0), 1 px inside the panel on each side.
 The name viewport is 18×6 at (54, 5), centred vertically in the panel. Fitting names center by their visible pixels.
 Only overflowing names bounce. Each native animation has a `default` section.
 
+Detail content left of the panel centres in x 0–53 by its lit pixels, so the empty margins on both sides differ by at most 1 px.
+The app places each line at its left edge instead of using firmware `top_mid`, which centres the advance width and leaves the text 1 px left of centre.
+Every `small` glyph is lit from its first column and ends in a 1 px gap, so a line's lit width is its advance minus 1.
+The alert icon lights only columns 2–4 of its 7, so the centring and the 3 px gap to its text are measured from those columns, as for the check, which lights all 7. The cards keep the same place with and without the scrollbar.
+
 | Element | Front position |
 | --- | --- |
 | Blue refresh square (Debug mode only) | Summary (68, 1); detail (50, 1); size 3×3 |
@@ -166,10 +171,10 @@ Only overflowing names bounce. Each native animation has a `default` section.
 | Issue summary page | Right-aligned at x=66 on line 1, grey `small`, at least 3 px after the name |
 | Healthy and loading summary text | Left-aligned at x=20 |
 | Summary healthy check | (59, 4) |
-| Card service and duration | `small`, `top_mid` at x=26; y=0 and y=8; the service in the status colour |
+| Card service and duration | `small` at y=0 and y=8, each centred by its lit pixels; the service in the status colour |
 | Card scrollbar, several cards | x=1, rows 1–14; thumb always, track only while browsing |
-| Detail status icon and line | Centred together on x=26; icon y=4, `small` text y=3 |
-| Detail `CHECKING...` | `small`, `top_mid` at (26, 3) |
+| Detail status icon and line | Centred together by their lit pixels; icon y=4, `small` text y=3, 3 blank columns after the icon's lit pixels |
+| Detail `CHECKING...` | `small` at y=3, centred by its lit pixels |
 
 The firmware fades its menu scrollbar out 2 seconds after scrolling; the app has no animation timers, so the track instead shows for as long as browsing lasts.
 

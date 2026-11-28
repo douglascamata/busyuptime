@@ -157,8 +157,12 @@ test("several cards add a firmware-style scrollbar at the left edge; its track s
   assert.ok(rows.includes("g c #333333") && rows.includes("w c #FFFFFF"), "Firmware scrollbar colours");
   for (const f of [single, auto]) {
     const [name, duration] = [text(f, "front-text-1"), text(f, "front-text-2")];
-    assert.deepEqual([name.x, name.y, name.font, name.align, duration.x, duration.y, duration.font, duration.align],
-      [26, 0, "small", "top_mid", 26, 8, "small", "top_mid"]);
+    assert.deepEqual([name.y, name.font, duration.y, duration.font], [0, "small", 8, "small"]);
+    // Each line's lit pixels (its advance minus the last glyph's 1 px gap) are centred in x 0–53.
+    for (const line of [name, duration]) {
+      const right = 54 - (line.x! + smallWidth(line.text) - 1);
+      assert.ok(Math.abs(line.x! - right) <= 1, `${line.text} margins ${line.x} and ${right}`);
+    }
   }
   assert.equal(text(auto, "front-text-0").text, "", "No separate browsing marker");
 
