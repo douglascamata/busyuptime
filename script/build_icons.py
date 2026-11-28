@@ -18,8 +18,6 @@ variants = [
     ('unknown','FFFFFF',2), ('unknown','FFFFFF',3),
     ('error','98A4AD',1), ('error','FFFFFF',3),
 ]
-for color in ['FFB000', 'FF4040']:
-    Image.new('RGBA', (3, 3), '#' + color).save(folder / f'dot-{color}.png')
 for shape, color, scale in variants:
     icon = Image.new('RGBA', (7, 7))
     rgb = tuple(int(color[i:i+2], 16) for i in (0,2,4))

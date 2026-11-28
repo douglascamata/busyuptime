@@ -54,11 +54,11 @@ The rear summary shows the live count and check time.
 
 ## Detail
 
-The left 48 pixels hold the status or incident card. The right 24 pixels identify the provider.
+The left 54 pixels hold the status or incident card. The right 18 pixels identify the provider.
 The rear display shows the full provider name across the top.
 Provider display can be Logo or Name; see Settings below.
 
-Front text uses the `small` font and centres on x=24.
+Front text uses the `small` font and centres on x=26.
 Without a card, a 7×7 status icon and one `small` line sit together in the middle: the icon at y=4 and the text at y=3, 3 px apart.
 Healthy status uses a green check and ALL UP. Issues without a listed component use an alert and ISSUES.
 `CHECKING...` appears alone, centred, until the provider's first check finishes.
@@ -71,8 +71,8 @@ The rear logo and status icon share a row: y=32 without a card, y=46 with one.
 During an active incident, the front shows a card instead of the status line.
 Each card shows an affected service on line 1 (y=0) and the time since its incident was reported on line 2 (y=8), such as `25m`, `3h` or `92h7m`.
 Services in the same incident share the same timer.
-Service names are cut to 9 characters, and on the front to 42 pixels, ending in `.` when shortened.
-A 3×3 dot in the panel shows the status colour.
+Service names are cut to 9 characters, and on the front to 44 pixels, ending in `.` when shortened.
+The service name takes the status colour, amber or red, as the provider name does on the summary; the duration stays white.
 Cards advance every four seconds.
 
 With more than one card, a scrollbar runs along the left edge at x=1, rows 1–14.
@@ -90,7 +90,7 @@ Back returns to summary only when browsing is already off.
 The top button also leaves browsing when it changes screens.
 
 Hold OK to refresh the selected provider without changing wheel focus.
-With Debug mode on, a blue 3×3 square marks a queued or running refresh.
+With Debug mode on, a blue 3×3 square at (50, 1), left of the panel, marks a queued or running refresh.
 It disappears on completion or failure. Saved data stays visible.
 Repeated holds reuse the active request.
 
@@ -152,32 +152,26 @@ Unused slots use transparent or empty elements. Navigation never clears the disp
 | Front | 3 | 2 | 1 | 2 | 1 |
 | Rear | 4 | 1 | 0 | 2 | 1 |
 
-The detail provider panel is dark, at (48, 0), size 24×16. It has no underline.
+The detail provider panel is dark, at (54, 0), size 18×16. It has no underline.
 Draw it at z-index 0 and its content at z-index 1.
 The two front rectangle slots hold the panel and refresh indicator. The front bitmap slot holds the card scrollbar.
-The provider's 16×16 logo canvas sits at (52, 0).
-The name viewport is 24×6 at (48, 5). Fitting names center by their visible pixels.
+The provider's 16×16 logo sits at (55, 0), 1 px inside the panel on each side.
+The name viewport is 18×6 at (54, 5), centred vertically in the panel. Fitting names center by their visible pixels.
 Only overflowing names bounce. Each native animation has a `default` section.
 
 | Element | Front position |
 | --- | --- |
-| Blue refresh square (Debug mode only) | Summary (68, 1); detail (69, 2); size 3×3 |
+| Blue refresh square (Debug mode only) | Summary (68, 1); detail (50, 1); size 3×3 |
 | Issue summary lines | Name and description at x=20; y=0 and y=8 (`small`) |
 | Issue summary page | Right-aligned at x=66 on line 1, grey `small`, at least 3 px after the name |
 | Healthy and loading summary text | Left-aligned at x=20 |
 | Summary healthy check | (59, 4) |
-| Card status square, Name mode | (69, 11), size 3×3 |
-| Card status square, Logo mode | (69, 6), size 3×3 |
-| Card service and duration | `small`, `top_mid` at x=24; y=0 and y=8 |
+| Card service and duration | `small`, `top_mid` at x=26; y=0 and y=8; the service in the status colour |
 | Card scrollbar, several cards | x=1, rows 1–14; thumb always, track only while browsing |
-| Detail status icon and line | Centred together on x=24; icon y=4, `small` text y=3 |
-| Detail `CHECKING...` | `small`, `top_mid` at (24, 3) |
+| Detail status icon and line | Centred together on x=26; icon y=4, `small` text y=3 |
+| Detail `CHECKING...` | `small`, `top_mid` at (26, 3) |
 
 The firmware fades its menu scrollbar out 2 seconds after scrolling; the app has no animation timers, so the track instead shows for as long as browsing lasts.
-
-The Name-mode indicators have equal two-pixel outer vertical margins.
-Logo mode has one empty row between the refresh and status indicators.
-The name sits between the indicators. The indicator column starts at x=69.
 
 Firmware clears the canvas on short Back.
 When Back stays inside the app, invalidate the cached frame and restore all slots.

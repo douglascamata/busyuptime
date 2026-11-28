@@ -63,7 +63,7 @@ test('football detail shows the compact live IP count without incident cards, di
     const icon = front.find(e => e.type === 'image' && e.path === 'images/alert-FF4040-1.png')!;
     assert.ok(text?.type === 'text' && icon?.type === 'image', shown);
     assert.deepEqual([text.font, text.color, text.y, icon.y, icon.x], ['small', '#D6DEE4FF', 3, 4, text.x! - 10]);
-    assert.ok(Math.abs(icon.x! - (48 - text.x! - smallWidth(shown))) <= 1, 'The icon and count are centred in the left 48 px');
+    assert.ok(Math.abs(icon.x! - (52 - text.x! - smallWidth(shown))) <= 1, 'The icon and count are centred left of the panel');
     assert.ok(front.some(e => e.type === 'image' && e.path === 'images/futbol.png'));
     assert.ok(!front.some(e => e.type === 'xpmbitmap' && e.data !== '! XPM2\n1 1 1 1\n. c None\n.'), 'No strip or scrollbar');
     // The rear has room for the full count.

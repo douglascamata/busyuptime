@@ -61,7 +61,7 @@ GCP uses `src/gcp.ts` to stream `https://status.cloud.google.com/incidents.json`
 
 ## Add a provider
 
-Add a definition in `src/providers.ts`: stable ID, full name, status-page URL, live adapter, and component aliases (`aliases`). The detail screen shows component names in at most 9 characters and 42 pixels of the `small` font: keep aliases short. Add its 16×16 logo as `src/images/<id>.png`; screens use the provider ID for its asset name. Common Statuspage providers reuse `src/statuspage.ts`. A new feed format gets its own adapter and returns the same `Summary` type.
+Add a definition in `src/providers.ts`: stable ID, full name, status-page URL, live adapter, and component aliases (`aliases`). The detail screen shows component names in at most 9 characters and 44 pixels of the `small` font: keep aliases short. Add its 16×16 logo as `src/images/<id>.png`; screens use the provider ID for its asset name. Common Statuspage providers reuse `src/statuspage.ts`. A new feed format gets its own adapter and returns the same `Summary` type.
 
 Add captured feed fixtures and parser tests for a new adapter.
 The runtime creates a separate storage key for each provider.

@@ -41,7 +41,7 @@ def main():
     for provider in providers:
         flags[provider['id']] = 0
         # Front indicators sit above and below the full-width name viewport.
-        for side, width, height, font_file, size in [(1, 24, 6, 'busy_tiny', 6), (2, 132, 9, 'busy_regular_5px', 16)]:
+        for side, width, height, font_file, size in [(1, 18, 6, 'busy_tiny', 6), (2, 132, 9, 'busy_regular_5px', 16)]:
             font = ImageFont.truetype(str(ROOT / f'assets/sources/{font_file}.ttf'), size)
             text_width = font.getbbox(provider['name'])[2]
             source = Image.new('RGBA', (max(width, text_width), height))

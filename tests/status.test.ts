@@ -158,7 +158,7 @@ test("several cards add a firmware-style scrollbar at the left edge; its track s
   for (const f of [single, auto]) {
     const [name, duration] = [text(f, "front-text-1"), text(f, "front-text-2")];
     assert.deepEqual([name.x, name.y, name.font, name.align, duration.x, duration.y, duration.font, duration.align],
-      [24, 0, "small", "top_mid", 24, 8, "small", "top_mid"]);
+      [26, 0, "small", "top_mid", 26, 8, "small", "top_mid"]);
   }
   assert.equal(text(auto, "front-text-0").text, "", "No separate browsing marker");
 
@@ -212,13 +212,13 @@ test("small-font widths cover printable ASCII and long card names are cut to fit
     assert.ok(width >= 2 && width <= 6, `Advance for code ${code}`);
   }
   assert.equal(smallWidth("Anthropic"), 33);
-  assert.equal(fitSmall("Webhooks", 42), "Webhooks");
-  const cut = fitSmall("MMMMMMMMM", 42);
-  assert.ok(cut.endsWith(".") && smallWidth(cut) <= 42, cut);
+  assert.equal(fitSmall("Webhooks", 44), "Webhooks");
+  const cut = fitSmall("MMMMMMMMM", 44);
+  assert.ok(cut.endsWith(".") && smallWidth(cut) <= 44, cut);
   const time = Date.parse("2026-11-04T20:00:00Z");
   const frame = screenElements(providers[0], { level: 2, incidents: 1, checkedAt: time, affected: [{ name: "MMMMMMMMM", startedAt: time }] }, true, "ISSUES", time);
   const name = frame.find(e => e.id === "front-text-1")!;
-  assert.ok(name.type === "text" && smallWidth(name.text) <= 42, "The front card name fits in 42 px");
+  assert.ok(name.type === "text" && smallWidth(name.text) <= 44, "The front card name fits in 44 px");
 });
 
 test("healthy summary text starts 2 px after the logo and dims with the check when old", () => {

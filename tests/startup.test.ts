@@ -200,7 +200,7 @@ test('healthy detail shows the logo, ALL UP and a check, and idles without timer
   const runtime=app(async()=>{throw new Error('Unexpected remote request');},cached(60000));
   await settle();await runtime.input('start');await runtime.input('encoder',1);
   assert.equal(runtime.logo(),'images/openai.png');
-  assert.deepEqual([runtime.get('front-image-0').x,runtime.get('front-image-0').y],[52,0],'The logo sits in the right panel');
+  assert.deepEqual([runtime.get('front-image-0').x,runtime.get('front-image-0').y],[55,0],'The logo sits in the right panel');
   assert.equal(runtime.get('front-text-0').text,'','No DEMO label');
   const status=runtime.get('front-text-1');
   assert.deepEqual([status.text,status.y,status.font,status.color],['ALL UP',3,'small',WHITE]);
@@ -232,11 +232,10 @@ test('detail shows the affected component and how long on two lines, with a scro
   await settle();await runtime.input('start');
   assert.equal(runtime.logo(),'images/anthropic.png','Detail opens the provider shown on the summary');
   const name=runtime.get('front-text-1');
-  assert.deepEqual([name.text,name.x,name.y,name.font,name.color,name.align],['Claude D.',24,0,'small',WHITE,'top_mid'],'Long names are cut to 9 characters');
+  assert.deepEqual([name.text,name.x,name.y,name.font,name.color,name.align],['Claude D.',26,0,'small','#FF4040FF','top_mid'],'Long names are cut to 9 characters, in the status colour');
   const elapsed=runtime.get('front-text-2');
-  assert.deepEqual([elapsed.text,elapsed.x,elapsed.y,elapsed.font,elapsed.color,elapsed.align],['92h7m',24,8,'small',WHITE,'top_mid']);
-  const dot=runtime.get('front-image-1');
-  assert.deepEqual([dot.path,dot.x,dot.y],['images/dot-FF4040.png',69,6],'The status dot sits in the panel');
+  assert.deepEqual([elapsed.text,elapsed.x,elapsed.y,elapsed.font,elapsed.color,elapsed.align],['92h7m',26,8,'small',WHITE,'top_mid']);
+  assert.equal(runtime.get('front-image-1').opacity,0,'A card has no separate status mark');
   const bar=runtime.get('front-xpmbitmap-0');
   assert.deepEqual([bar.x,bar.y],[1,1]);
   assert.deepEqual(scrollbar(runtime),{shown:true,track:false});
@@ -279,10 +278,9 @@ test('stale detail dims the front and asks for a hold on the rear',async()=>{
   });
   const runtime=app(async()=>new Response('Unavailable',{status:503}),saved,{providers:Object.fromEntries(ALL_IDS.filter(id=>id!=='github').map(id=>[id,{enabled:false}]))});
   await settle();await runtime.input('start');
-  assert.equal(runtime.get('front-text-1').color,'#6B6F72FF','Card text dims to half brightness');
+  assert.equal(runtime.get('front-text-1').color,'#805800FF','The amber service name dims to half brightness');
   assert.equal(runtime.get('front-text-2').color,'#6B6F72FF');
   assert.equal(runtime.get('front-image-0').opacity,50);
-  assert.equal(runtime.get('front-image-1').opacity,50,'The status dot dims');
   assert.equal(runtime.get('front-xpmbitmap-0').opacity,50,'The scrollbar dims');
   assert.equal(runtime.get('front-rectangle-0').fill_colors[0],'#182129FF','The panel keeps its colour');
   assert.equal(runtime.get('back-text-3').text,'OLD 19:40 UTC - HOLD OK');
@@ -342,11 +340,14 @@ test('saved display choice controls the detail panel without resetting native sc
       assert.equal(runtime.get('front-animation-0').path,'animations/blank.anim');
     } else {
       const name=runtime.get('front-animation-0');
-      assert.equal(name.path,'animations/openai-1.anim');assert.equal(name.loop,false,'OpenAI fits without scrolling');
+      assert.equal(name.path,'animations/openai-1.anim');assert.equal(name.loop,true,'OpenAI is wider than the 18 px panel and bounces');
       assert.equal(runtime.get('front-image-0').path,'images/check-20B86A-1.png','Name mode has no front logo');
       await runtime.input('encoder',1);
       assert.equal(runtime.get('front-animation-0').path,'animations/anthropic-1.anim');
       assert.equal(runtime.get('front-animation-0').loop,true,'Longer names still bounce');
+      for(let i=0;i<2;i++) await runtime.input('encoder',1);
+      assert.equal(runtime.get('front-animation-0').path,'animations/jira-1.anim');
+      assert.equal(runtime.get('front-animation-0').loop,false,'Jira fits without scrolling');
     }
     const before=runtime.updates.length;
     assert.ok(![...runtime.timers.values()].some(t=>t.ms===60000),'Healthy idle view must not schedule a 60s timer');

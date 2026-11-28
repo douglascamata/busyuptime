@@ -87,9 +87,14 @@ const BAR_TOP = 1;
 const TRACK_ROWS = 14;
 // The firmware's minimum thumb length.
 const THUMB_MIN = 3;
-// Detail text centres in the 48 px left of the provider panel and keeps clear of the scrollbar.
-const DETAIL_CENTER = 24;
-const DETAIL_ROOM = 42;
+// Detail provider panel: 18 px wide at the right edge, the 16 px logo with 1 px on each side.
+const PANEL_X = 54;
+const PANEL_WIDTH = 18;
+// Detail text centres in the 54 px left of the panel. Names keep clear of the scrollbar at x=1
+// and of the debug refresh marker at x=50.
+const DETAIL_CENTER = 26;
+const DETAIL_ROOM = 44;
+const DETAIL_MARKER_X = 50;
 // Status icons are 7×7; a 3 px gap separates the icon from its label.
 const ICON_SIZE = 7;
 const ICON_GAP = 3;
@@ -229,16 +234,17 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
     const card = service ? incidentCard(service, now) : null;
     const cards = card ? current!.affected.length : 0;
     const counted = hasIssues && !!provider.unit;
-    const panel = rect(48, 0, 24, 16, "#182129FF");
+    const panel = rect(PANEL_X, 0, PANEL_WIDTH, 16, "#182129FF");
     panel.z_index = 0;
-    front.push(text(demo ? "DEMO" : "", 49, 0), panel);
-    if (!demo) front.push(showName ? providerName(provider, 1, 48, 5) : image(provider.id, 52, 0));
+    front.push(text(demo ? "DEMO" : "", PANEL_X + 1, 0), panel);
+    if (!demo) front.push(showName ? providerName(provider, 1, PANEL_X, 5) : image(provider.id, PANEL_X + 1, 0));
     if (card) {
       // Two `small` lines centred left of the panel: the affected service, then how long it has lasted.
-      const name = text(fitSmall(card.name, DETAIL_ROOM), DETAIL_CENTER, 0, WHITE, "small");
+      // The service name carries the status colour, as the provider name does on the summary.
+      const name = text(fitSmall(card.name, DETAIL_ROOM), DETAIL_CENTER, 0, color + "FF", "small");
       const duration = text(card.duration, DETAIL_CENTER, 8, WHITE, "small");
       name.align = duration.align = "top_mid";
-      front.push(name, duration, image("dot-" + color.slice(1), 69, showName ? 11 : 6));
+      front.push(name, duration);
       // Several cards add the scrollbar at the left edge; the text keeps its place.
       if (cards > 1) front.push(scrollbar({ index: cardIndex, count: cards, browsing }));
     } else if (label === CHECKING) {
@@ -276,7 +282,7 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
     }
     // Old data dims the whole front detail; the dark panel keeps its colour.
     if (stale) for (let i = 0; i < front.length; i++) front[i] = dimmed(front[i]);
-    if (marker) front.push(rect(69, 2, 3, 3, BLUE));
+    if (marker) front.push(rect(DETAIL_MARKER_X, 1, 3, 3, BLUE));
   }
   const result: DisplayElements["elements"] = new Array(SLOT_COUNT);
   fillSlots(result, 0, front, "front", FRONT_COUNTS);

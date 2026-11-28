@@ -44,7 +44,7 @@ test('daily demo cycles providers, pulses refresh, supports wheel and pause, and
     startDemo(seed);await h.settle();
     assert.equal(h.elements.size,SLOT_COUNT);assert.equal(logo(),'images/github.png');assert.equal(blue(),true);
     const indicator=h.elements.get('front-rectangle-1');
-    assert.deepEqual([indicator.x,indicator.y,indicator.width,indicator.height],[69,2,3,3]);
+    assert.deepEqual([indicator.x,indicator.y,indicator.width,indicator.height],[50,1,3,3]);
     const panel=h.elements.get('front-rectangle-0');
     for(const id of ['front-image-0','front-image-1','front-rectangle-1']) {
       assert.ok(h.elements.get(id).z_index>panel.z_index,'Panel must not cover its foreground');
