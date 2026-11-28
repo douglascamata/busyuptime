@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {fetchSummary, fetchHistory} from '../src/statuspage.ts';
+import {fetchSummary} from '../src/statuspage.ts';
 import {stream, streamBytes, setDrawWait, conditionalFetch} from '../src/transport.ts';
 
 function reply(value: string): Response { return new Response(value); }
@@ -89,7 +89,7 @@ test('large remote responses stop at the budget and close their stream', async (
   } finally { globalThis.fetch = original; }
 });
 
-test('live status uses a single summary endpoint with ETag 304 support and does not fetch historical JSON', async () => {
+test('live status uses a single summary endpoint with ETag 304 support and does not fetch the incident list', async () => {
   const calls: string[] = [];
   const headers: (string | null)[] = [];
   const original = globalThis.fetch;
@@ -115,7 +115,7 @@ test('quitting does not start another network request', async () => {
   const original = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error('Request after quit'); };
   try {
-    await assert.rejects(fetchHistory('https://www.githubstatus.com', Date.now(), () => true), /Stopped/);
+    await assert.rejects(fetchSummary('https://www.githubstatus.com', Date.now(), () => true), /Stopped/);
   } finally { globalThis.fetch = original; }
 });
 

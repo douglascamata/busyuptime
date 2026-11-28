@@ -38,7 +38,7 @@ import re
 boot_seconds = time.time() - first['boot_time'] - (time.monotonic()-started)
 new_logs = '\n'.join(line for line in logs.splitlines() if re.match(r'^\d+ ',line) and int(line.split(' ',1)[0]) >= boot_seconds * 1000)
 assert not re.search(r'JSGlue.*fatal|JS fatal event|heap overflow',new_logs,re.I), 'JS heap failure in firmware log'
-assert not re.search(r'app\.douglas\.uptime.*(Display HTTP|Expected a function)',new_logs), 'App display error in firmware log'
+assert not re.search(r'io\.github\.douglascamata\.uptime.*(Display HTTP|Expected a function)',new_logs), 'App display error in firmware log'
 result = {'seconds':round(time.monotonic()-started),'button_cycles':checks,'distinct_frames':len(frames),'boot_time':first['boot_time'],'rebooted':False}
 path = Path(__file__).resolve().parent.parent / '.agents/screenshots' / 'device-verification.json'
 path.parent.mkdir(parents=True, exist_ok=True)

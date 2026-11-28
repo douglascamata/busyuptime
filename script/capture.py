@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen
 from PIL import Image
 
 parser = argparse.ArgumentParser()
-parser.add_argument('name', help='Screenshot name, e.g. summary or history')
+parser.add_argument('name', help='Screenshot name, e.g. summary or detail')
 parser.add_argument('--host', default='10.0.4.20')
 parser.add_argument('--password-file', type=Path, help='File holding the Wi-Fi HTTP API password (not needed over USB)')
 parser.add_argument('--catalog', action='store_true', help='Also save native catalog screenshots under screenshots/')

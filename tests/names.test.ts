@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {packaged} from './package.ts';
 import {providers} from '../src/providers.ts';
-import {screenElements} from '../src/screens.ts';
+import {screenElements, smallWidth} from '../src/screens.ts';
 
 function frames(id:string,side:number) {
   const data=packaged(`animations/${id}-${side}.anim`);
@@ -48,12 +48,16 @@ test('packaged name animations pause at both ends, reverse their frames, and nev
 test('healthy header and incident status fit beside the provider panel and refresh indicator',()=>{
   for(const active of [false,true]) for(const showName of [false,true]) for(const refreshing of [false,true]) {
     const current={level:active?1 as const:0 as const,incidents:active?1:0,checkedAt:1000,affected:active?[{name:'API',startedAt:0}]:[]};
-    const frame=screenElements(providers[0],current,null,true,active?'ISSUES':'ALL UP',1000,false,0,false,1,showName,refreshing,'',true);
+    const frame=screenElements(providers[0],current,true,active?'ISSUES':'ALL UP',1000,false,0,false,1,showName,refreshing,'',true);
     const get=(id:string)=>frame.find(element=>element.id===id)!;
     const status=frame.find(element=>element.type==='image'&&element.path.includes(active?'dot-':'check-'))!;
-    assert.equal(status.x,active?69:4);
-    assert.equal(status.y,active?(showName?11:6):1);
-    assert.equal(frame.find(e=>e.id==='front-text-1'&&e.type==='text')?.text,active?'API':'ALL UP');
+    const label=frame.find(e=>e.id==='front-text-1'&&e.type==='text')!;
+    assert.ok(label.type==='text');
+    assert.equal(label.text,active?'API':'ALL UP');
+    // Healthy: the check sits 3 px before its label; a card puts the status dot in the panel column.
+    assert.equal(status.x,active?69:label.x!-10);
+    assert.equal(status.y,active?(showName?11:6):4);
+    assert.ok(active||label.x!+smallWidth('ALL UP')<48,'The healthy line stays left of the panel');
     const panel=get('front-rectangle-0');
     assert.ok(status.z_index!>panel.z_index!,'Panel must not cover the status');
     if(showName) {
@@ -65,8 +69,6 @@ test('healthy header and incident status fit beside the provider panel and refre
       assert.equal(animation[9],panel.width,'Name uses the full panel width');
       if(active)assert.ok(name.y!+animation[10]<=status.y!,'Status must sit below the name');
     }
-    const chart=get('front-xpmbitmap-0');
-    assert.ok(chart.type==='xpmbitmap'&&chart.data.split('\n')[1].split(' ')[1]==='3','History must not contain a provider underline');
     const refresh=frame.find(element=>element.type==='rectangle'&&element.fill_colors?.[0]==='#409CFFFF');
     assert.equal(!!refresh,refreshing);
     if(refresh?.type==='rectangle') {
@@ -78,8 +80,8 @@ test('healthy header and incident status fit beside the provider panel and refre
       }
       if(showName)assert.ok(refresh.y!+refresh.height!<=get('front-animation-0').y!,'Refresh must sit above the name');
     }
-    assert.equal(get('back-image-1').y!+7,get('back-xpmbitmap-0').y!+3);
-    assert.equal(get('back-image-0').y!+8,get('back-xpmbitmap-0').y!+3);
+    // The rear logo (16 px) and status icon (14 px) share a centerline.
+    assert.equal(get('back-image-1').y!+7,get('back-image-0').y!+8);
   }
 });
 
@@ -87,7 +89,7 @@ test('healthy header and incident status fit beside the provider panel and refre
 test('every provider logo stays centered in its panel through incidents and refreshes',()=>{
   for(const provider of providers) for(const active of [false,true]) for(const refreshing of [false,true]) {
     const current={level:active?1 as const:0 as const,incidents:active?1:0,checkedAt:1000,affected:active?[{name:'API',startedAt:0}]:[]};
-    const frame=screenElements(provider,current,null,true,active?'ISSUES':'ALL UP',1000,false,0,false,1,false,refreshing,'',true);
+    const frame=screenElements(provider,current,true,active?'ISSUES':'ALL UP',1000,false,0,false,1,false,refreshing,'',true);
     const panel=frame.find(e=>e.id==='front-rectangle-0')!;
     const logo=frame.find(e=>e.type==='image'&&e.path===`images/${provider.id}.png`&&e.display==='front')!;
     assert.ok(panel.type==='rectangle','Missing provider panel');

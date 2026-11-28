@@ -1,6 +1,5 @@
-import type { History } from "./status.ts";
 import type { LiveResult } from "./providers.ts";
-import { fetchSummaryWithHistory } from "./statuspage.ts";
+import { fetchStatusIncidents } from "./statuspage.ts";
 import { checkSize, stream } from "./transport.ts";
 
 /** Extract component names from an Atom entry's <summary> without regexes or full-entry splits. */
@@ -24,8 +23,8 @@ function parseAtomComponents(part: string): { name: string }[] {
 }
 
 /** OpenAI's compatibility API omits components; its Atom entries supply them. */
-export async function fetchOpenAI(base: string, now: number, stopped: () => boolean, etag?: string, cached?: History | null): Promise<LiveResult> {
-  const data = await fetchSummaryWithHistory(base, now, stopped, etag, cached);
+export async function fetchOpenAI(base: string, now: number, stopped: () => boolean, etag?: string): Promise<LiveResult> {
+  const data = await fetchStatusIncidents(base, now, stopped, etag);
   const incidents = data.summary.incidents;
   if (!data.unchanged && incidents.length) {
     // The incidents API lists no components; only Atom entries mark an incident as complete.
@@ -64,5 +63,6 @@ export async function fetchOpenAI(base: string, now: number, stopped: () => bool
       throw new Error(sawFeedEnd ? "Missing active entry" : "Incomplete feed");
     }
   }
-  return { summary: data.summary, history: data.history, etag: data.etag };
+  if (data.unchanged) return { unchanged: true, etag: data.etag };
+  return { summary: data.summary, etag: data.etag };
 }

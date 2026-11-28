@@ -53,12 +53,12 @@ if args.load:
     api = 'http://' + args.host + '/api/storage/'
     query = urlencode({'path': '/ext/apps_data/jsrunner/io.github.douglascamata.uptime.localstorage.json'})
     stored = json.load(urlopen(api + 'read?' + query, timeout=10))
-    original_history = stored['data'].get('history-v1')
+    original_status = stored['data'].get('github-status-v1')
     stored['data']['demo-v1'] = seed
     request = Request(api + 'write?' + query, data=json.dumps(stored).encode(), headers={'Content-Type': 'application/octet-stream'}, method='POST')
     with urlopen(request, timeout=10) as response:
         response.read()
     checked = json.load(urlopen(api + 'read?' + query, timeout=10))
     assert checked['data']['demo-v1'] == seed
-    assert checked['data'].get('history-v1') == original_history
-    print('Loaded one-launch demo. Saved history is unchanged. Start Uptime to replay it.')
+    assert checked['data'].get('github-status-v1') == original_status
+    print('Loaded one-launch demo. Saved GitHub status is unchanged. Start Uptime to replay it.')

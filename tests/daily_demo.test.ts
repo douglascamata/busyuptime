@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {startDemo, type DemoSeed} from '../script/daily_demo.ts';
-import {utcDay} from '../src/status.ts';
+import {SLOT_COUNT} from '../src/screens.ts';
 
 const at=Date.parse('2026-11-05T12:00:00Z');
-const seed:DemoSeed={at,providers:['github','openai','anthropic'].map((id,i)=>({
-  id,name:id,history:{firstDay:utcDay(at)-38,days:Array.from({length:39},(_,day)=>day===i?2:0)},
-}))};
+const seed:DemoSeed={at,providers:[{id:'github',name:'GitHub'},{id:'openai',name:'OpenAI'},{id:'anthropic',name:'Anthropic'}]};
 
 function harness(block=false) {
   const platform=globalThis as any;
@@ -44,11 +42,11 @@ test('daily demo cycles providers, pulses refresh, supports wheel and pause, and
   const blue=()=>h.elements.get('front-rectangle-1').fill_colors[0]==='#409CFFFF';
   try {
     startDemo(seed);await h.settle();
-    assert.equal(h.elements.size,18);assert.equal(logo(),'images/github.png');assert.equal(blue(),true);
+    assert.equal(h.elements.size,SLOT_COUNT);assert.equal(logo(),'images/github.png');assert.equal(blue(),true);
     const indicator=h.elements.get('front-rectangle-1');
     assert.deepEqual([indicator.x,indicator.y,indicator.width,indicator.height],[69,2,3,3]);
     const panel=h.elements.get('front-rectangle-0');
-    for(const id of ['front-image-0','front-xpmbitmap-0','front-rectangle-1']) {
+    for(const id of ['front-image-0','front-image-1','front-rectangle-1']) {
       assert.ok(h.elements.get(id).z_index>panel.z_index,'Panel must not cover its foreground');
     }
     await h.fire(2000);assert.equal(blue(),false);assert.equal(logo(),'images/github.png');

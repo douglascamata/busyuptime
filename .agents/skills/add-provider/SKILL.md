@@ -3,7 +3,7 @@ name: add-provider
 description: >-
   Use this skill when adding a new status provider to Uptime for the BUSY Bar.
   Enforces embedded JerryScript performance limits, mandatory HTTP caching and
-  persistence, live/history endpoint separation, bounded streaming, BUSY Bar
+  conditional requests, live-only reads, bounded streaming, BUSY Bar
   volumetric icons, and fixture-backed tests.
 ---
 
@@ -34,29 +34,24 @@ Probe the provider's real public endpoints first (never guess schemas or headers
 - **Cache validators:** `ETag` (`If-None-Match`) and `Last-Modified` (`If-Modified-Since`) — test whether the server actually returns `304 Not Modified`.
 - **Document completeness markers:** Closing `]` / `}` / `</rss>` / `</feed>`, declared count sentinel, or `Content-Length` (firmware 1.3.1 can truncate HTTPS responses before the final bytes).
 
-## 3. Caching, Persistence, and Live vs. History Separation (Mandatory)
+## 3. Caching and Live Reads (Mandatory)
 
-### Cache MUST be used and persisted when supported
+Uptime shows live status only. A provider has one `read` adapter and no history adapter.
+
 - Always use `conditionalFetch(url, validator, header)` in `src/transport.ts` (`"If-None-Match"` for `ETag`, `"If-Modified-Since"` for `Last-Modified`).
-- **Persist the validator** in `history.etag` (saved to `localStorage`) whenever the endpoint returns `ETag` or `Last-Modified`, and reuse it on warm restarts (`etag ?? cached?.etag`).
-- **Publish a validator only after a complete, validated parse succeeds.** Never save a validator from a truncated or failed response.
-- **Reset validators on a new UTC day** (`cached?.firstDay === utcDay(now) - 38`) so continuing incidents extend into today and the 39-day window rebuilds cleanly.
-- On `304 Not Modified`, cancel the body immediately (handled by `conditionalFetch`) and reuse the cached `current` / `history` without parsing.
-
-### Separate Live (`read`) and History (`history`) when appropriate
-- **Split into two requests** (`read` on the 5-minute live schedule + `history` on the 1-hour independent history schedule) whenever:
-  - A lightweight live endpoint exists (e.g. Statuspage `/api/v2/summary.json`, AWS `/public/currentevents`, Azure `/en-us/status/feed/`) AND full history is a larger or slower endpoint (e.g. `/api/v2/incidents.json`, AWS `/public/events`, Azure `/en-us/statushistoryapi/`), **OR**
-  - The history feed is large (tens/hundreds of KB) and lacks `304 Not Modified` support.
-- Use a **single combined `read` adapter** (no `history` property) only when the provider exposes one combined endpoint (like OpenAI or GCP) — in which case persisting its cache validator across restarts is critical.
-- Retry policy: wrap live downloads in `retry(..., 3)` and independent history downloads in `retry(..., 2)`. Throw `IncompleteResponse` only for truncated streams; let HTTP/malformed/memory-budget errors fail immediately without retry so saved snapshots stay intact.
+- Return the response's validator as `etag`; `src/main.ts` keeps it in memory and sends it on the next check once a status exists.
+- **Return a validator only after a complete, validated parse succeeds.** Never return one from a truncated or failed response.
+- On `304 Not Modified`, return `{ unchanged: true, etag }`; `conditionalFetch` cancels the body and the app keeps the current status.
+- Prefer the lightest endpoint that lists active incidents (e.g. Statuspage `/api/v2/summary.json`, AWS `/public/currentevents`, Azure `/en-us/status/feed/`). Stream large lists and keep only unresolved incidents.
+- Retry policy: wrap downloads in `retry(..., 3)`. Throw `IncompleteResponse` only for truncated streams; let HTTP/malformed/memory-budget errors fail immediately without retry so saved snapshots stay intact.
 
 ## 4. Register the Provider and Normalize Labels
 
 1. Add the adapter in `src/<id>.ts` (or reuse `src/statuspage.ts` for standard Statuspage v2 feeds).
 2. Register the provider in `src/providers.ts`:
-   - Short `id` (lowercase) and glanceable `name` (6 chars or fewer keeps the front summary in the larger `small` font and fits the 24×6 front name viewport without scrolling).
-   - Component `aliases` mapping verbose product/service names to compact `<= 9`-char card labels.
-   - `read` adapter and optional `history` adapter (the build automatically generates `Enabled`, `Live`, and optional `History` settings in `src/appmeta/settings.json` and `.anim` files in `src/animations/`).
+   - Short `id` (lowercase) and glanceable `name` that fits line 1 of the summary in the `small` font beside the page (about 40 px).
+   - Component `aliases` mapping verbose product/service names to compact labels. The detail screen shows the component on a 47 px `small` line (less beside a page such as `1/3`) and cuts longer names with `.`.
+   - `read` adapter (the build automatically generates the `Enabled` and `Refresh` settings in `src/appmeta/settings.json`).
 3. Keep all provider-specific parsing in the adapter — never put provider-specific logic in `src/screens.ts`.
 
 ## 5. Create BUSY Bar Volumetric Icons & Workshop Metadata
@@ -74,9 +69,9 @@ Follow the BUSY Bar JavaScript app icon guidelines:
 2. Add tests in `tests/providers.test.ts` covering:
    - Real fixture parsing across odd/small chunk boundaries.
    - Active incident cards, severity mapping, and component aliases.
-   - Conditional GET (`304 Not Modified`), validator persistence, and UTC midnight rollover.
-   - Truncated responses (`IncompleteResponse`) verifying 3 live / 2 history immediate retries and zero partial-state leakage.
-3. Update `tests/runtime.test.ts` and `tests/startup.test.ts` mock endpoints, provider counts, settings schema assertions (`enabled`/`live` vs `enabled`/`live`/`history`), and Hold-OK refresh coverage.
+   - Conditional GET (`304 Not Modified`) and returning the validator only after a complete parse.
+   - Truncated responses (`IncompleteResponse`) verifying 3 immediate retries and zero partial-state leakage.
+3. Update `tests/runtime.test.ts` and `tests/startup.test.ts` mock endpoints, provider counts, settings schema assertions (`enabled`/`live`), and Hold-OK refresh coverage.
 4. Update `README.md`, `AGENTS.md`, `docs/providers.md`, `docs/architecture.md`, and `docs/ux.md`.
 5. Verify everything and check the compiled script size:
    ```sh
@@ -84,4 +79,4 @@ Follow the BUSY Bar JavaScript app icon guidelines:
    mise exec -- uv run --with pillow npm test
    tar -xOf dist/io.github.douglascamata.uptime.tgz io.github.douglascamata.uptime/scripts/main.js | wc -c
    ```
-   Confirm `scripts/main.js` stays well under the 256,000-byte firmware limit (and as lean as possible for the 128 KiB JerryScript heap).
+   Confirm every file in `scripts/` stays well under the 256,000-byte firmware limit (and as lean as possible for the 128 KiB JerryScript heap).

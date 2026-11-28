@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and optionally install the isolated option-3 daily-view demo."""
+"""Build and optionally install the isolated healthy detail-screen demo."""
 import argparse
 import json
 import shutil
@@ -32,15 +32,14 @@ seed = {'at': 0, 'providers': []}
 for provider in providers:
     if settings.get('providers', {}).get(provider['id'], {}).get('enabled', True) is False:
         continue
-    key = ('' if provider['id'] == 'github' else provider['id'] + '-') + 'history-v1'
-    saved = json.loads(stored['data'][key])
-    seed['at'] = max(seed['at'], saved['current']['checkedAt'])
-    days = saved['days']
-    if isinstance(days, str):
-        days = [{'.': -1, '0': 0, '1': 1, '2': 2}.get(c, -1) for c in days]
-    seed['providers'].append({**provider, 'history': {'firstDay': saved['firstDay'], 'days': days}})
+    saved = stored['data'].get(provider['id'] + '-status-v1')
+    if saved:
+        seed['at'] = max(seed['at'], json.loads(saved)['current']['checkedAt'])
+    seed['providers'].append(provider)
 if not seed['providers']:
-    raise SystemExit('Enable a provider and let Uptime save history before running this demo.')
+    raise SystemExit('Enable a provider before running this demo.')
+if not seed['at']:
+    raise SystemExit('Let Uptime complete one check before running this demo.')
 
 scratch = Path.home() / 'code/tmp/uptime-daily-demo-25325b'
 scratch.mkdir(parents=True, exist_ok=True)
@@ -55,7 +54,7 @@ with tempfile.TemporaryDirectory(dir=scratch) as temp:
     (work / 'node_modules').symlink_to(root / 'node_modules')
     manifest = work / 'src/appmeta/manifest.json'
     meta = json.loads(manifest.read_text())
-    meta.update(id=demo, name='Uptime design demo', description='Option 3 layout preview; health and refresh are simulated')
+    meta.update(id=demo, name='Uptime design demo', description='Healthy detail layout preview; health and refresh are simulated')
     manifest.write_text(json.dumps(meta))
     (work / 'src/daily_demo.ts').write_text((root / 'script/daily_demo.ts').read_text().replace('"../src/', '"./'))
     (work / 'src/daily_demo.json').write_text(json.dumps(seed))

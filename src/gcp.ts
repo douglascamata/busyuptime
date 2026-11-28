@@ -1,4 +1,4 @@
-import { dailyDots, utcDay, type History, type Level, type Summary } from "./status.ts";
+import type { Summary } from "./status.ts";
 import type { LiveResult } from "./providers.ts";
 import { byteText, checkSize, conditionalFetch, retry, streamBytes } from "./transport.ts";
 import { JsonObjectArrayStream, makeKeyFilter } from "./incidents.ts";
@@ -17,18 +17,15 @@ const MAX_PRODUCTS = 6;
 const BASE_FILTER = makeKeyFilter(['"id"', '"begin"', '"created"', '"end"', '"severity"', '"status_impact"', '"service_name"'], '"affected_products"');
 
 /** Stream Google Cloud /incidents.json, persisting Last-Modified/ETag and skipping resolved product arrays. */
-export function fetchGCP(base: string, now: number, stopped: () => boolean, etag?: string, cached?: History | null): Promise<LiveResult> {
+export function fetchGCP(base: string, now: number, stopped: () => boolean, etag?: string): Promise<LiveResult> {
   return retry(async () => {
     if (stopped()) throw new Error("Stopped");
-    const sameDay = cached?.firstDay === utcDay(now) - 38;
-    const validator = sameDay ? (etag ?? cached?.etag) : undefined;
+    const validator = etag;
     const header = validator && (validator[0] === '"' || validator.startsWith("W/")) ? "If-None-Match" : "If-Modified-Since";
     const result = await conditionalFetch(base + "/incidents.json", validator, header);
     if (result.unchanged) return { unchanged: true, etag: result.etag };
     const { response } = result;
     const incidents: Summary["incidents"] = [];
-    const history: History = { firstDay: utcDay(now) - 38, days: dailyDots(null, now) };
-    let oldest = Infinity;
     let retained = 0;
     let indicator: "none" | "minor" | "major" = "none";
     let products: string[] = [];
@@ -81,14 +78,7 @@ export function fetchGCP(base: string, now: number, stopped: () => boolean, etag
         const resolved = !!item.end;
         const end = resolved ? Date.parse(item.end!) : now;
         if (!Number.isFinite(start) || !Number.isFinite(end)) throw new Error("Invalid incident date");
-        const first = utcDay(start);
-        const last = utcDay(end);
-        oldest = Math.min(oldest, first);
         const major = item.status_impact === "SERVICE_OUTAGE" || item.severity === "high";
-        const level: Level = major ? 2 : 1;
-        for (let i = Math.max(0, first - history.firstDay); i < history.days.length && history.firstDay + i <= last; i++) {
-          history.days[i] = Math.max(history.days[i], level) as Level;
-        }
         if (!resolved) {
           const impact = major ? "major" : "minor";
           if (major) indicator = "major";
@@ -111,14 +101,9 @@ export function fetchGCP(base: string, now: number, stopped: () => boolean, etag
     });
     await streamBytes(response, parser.push, stopped);
     parser.finish();
-    for (let i = 0; i < history.days.length; i++) {
-      if (history.days[i] === -1 && history.firstDay + i > oldest) history.days[i] = 0;
-    }
     const nextValidator = response.headers.get("etag") ?? response.headers.get("last-modified") ?? undefined;
-    history.etag = nextValidator;
     return {
       summary: { status: { indicator }, incidents },
-      history,
       etag: nextValidator,
     };
   }, 3);

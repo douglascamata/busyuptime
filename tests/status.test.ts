@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mergeHistory, applySummary, utcDay, dailyDots, summaryLabel, isStale, sanitizeName } from "../src/status.ts";
-import { screenElements, smallWidth, SMALL_ADVANCE } from "../src/screens.ts";
+import { applySummary, summaryLabel, isStale, sanitizeName } from "../src/status.ts";
+import { screenElements, smallWidth, fitSmall, SLOT_COUNT } from "../src/screens.ts";
 import { providers } from "../src/providers.ts";
 import { refreshInterval } from "../src/refresh.ts";
 
@@ -15,87 +15,50 @@ test('freshness follows the selected live interval, with the existing 15-minute 
 });
 const now = Date.parse("2026-01-02T12:00:00Z");
 
-test("history rolls over without filling an unobserved gap with green", () => {
-  const old = { firstDay: utcDay(now) - 27, days: Array(28).fill(0) };
-  old.days[27] = 1;
-  const later = now + 3 * 86_400_000;
-  const next = mergeHistory(old, { firstDay: utcDay(later), days: [0] }, later);
-  const dots = dailyDots(next, later);
-  assert.deepEqual(dots.slice(-4), [1, -1, -1, 0]);
-});
-
-test("successful recovery does not erase an incident earlier today", () => {
-  let history = { firstDay: utcDay(now), days: [1] };
-  const result = applySummary({status:{indicator:"none"}, incidents:[]}, history, now);
-  assert.equal(result.current.level, 0);
-  assert.equal(dailyDots(result.history, now).slice(-1)[0], 1);
-});
-
 test("an active incident counts even when overall status says operational", () => {
-  const result = applySummary({status:{indicator:"none"}, incidents:[{name:"Actions delayed", impact:"major", status:"investigating", started_at:"2026-01-01T20:00:00Z"}]}, null, now);
-  assert.equal(result.current.level, 2);
-  assert.equal(result.current.incidents, 1);
-  assert.deepEqual(dailyDots(result.history, now).slice(-2), [2, 2]);
+  const current = applySummary({status:{indicator:"none"}, incidents:[{name:"Actions delayed", impact:"major", status:"investigating", started_at:"2026-01-01T20:00:00Z"}]}, now);
+  assert.equal(current.level, 2);
+  assert.equal(current.incidents, 1);
 });
 
 test("stale status keeps its last label and only gains the stale flag; malformed status is rejected", () => {
-  const {current} = applySummary({status:{indicator:"none"}, incidents:[]}, null, now);
+  const current = applySummary({status:{indicator:"none"}, incidents:[]}, now);
   assert.equal(summaryLabel(current), "ALL UP");
   assert.equal(isStale(current, now), false);
   assert.equal(isStale(current, now + 16 * 60_000), true);
   assert.equal(summaryLabel(null), "CHECKING");
-  assert.throws(() => applySummary({status:{indicator:"surprise"},incidents:[]}, null, now));
+  assert.throws(() => applySummary({status:{indicator:"surprise"},incidents:[]}, now));
 });
 
-test("daily row shows the latest 39 days across month boundaries", () => {
-  const time = Date.parse("2026-11-04T12:00:00Z");
-  const days = Array(40).fill(0);
-  days[0] = 2; // September 26 is outside the visible window.
-  days[1] = 1; // September 27 is the oldest visible day.
-  days[39] = 2; // November 4 is today.
-  const row = dailyDots({ firstDay: utcDay(Date.parse("2026-09-26")), days }, time);
-  assert.equal(row.length, 39);
-  assert.equal(row[0], 1);
-  assert.deepEqual(row.slice(1, -1), Array(37).fill(0));
-  assert.equal(row[38], 2);
-});
-
-test("interior unobserved days render as transparent gaps, non-ASCII runs collapse, and invalid intervals fall back", () => {
-  const time = Date.parse("2026-11-04T12:00:00Z");
-  const history = { firstDay: utcDay(time) - 38, days: [...Array(35).fill(-1), 2, -1, -1, 0] as (-1 | 0 | 1 | 2)[] };
-  const frame = screenElements(providers[3], { level: 0, incidents: 0, checkedAt: time, affected: [] }, history, true, "ALL UP", time);
-  const frontChart = frame.find(e => e.id === "front-xpmbitmap-0")!;
-  assert.ok(frontChart.type === "xpmbitmap");
-  assert.ok(frontChart.data.includes("\nc..a\n"), "Interior unobserved days must preserve blank columns");
+test("non-ASCII runs collapse and invalid intervals fall back", () => {
   assert.equal(sanitizeName("We\u00e2\u0080\u0099re"), "We re");
-  assert.equal(refreshInterval({ refresh: { live: "0" }, providers: { github: { live: "bad" } } }, "github", "live"), 5 * 60_000);
+  assert.equal(refreshInterval({ refresh: "0", providers: { github: { live: "bad" } } }, "github"), 5 * 60_000);
 });
 
-test("back screen avoids tiny font, mirrors history state and refresh, and aligns status headers", () => {
+test("back screen avoids tiny font, mirrors detail state and refresh, and aligns status lines", () => {
   const time = Date.parse("2026-11-04T20:00:00Z");
-  const history = { firstDay: utcDay(time) - 38, days: Array(39).fill(0) as (-1 | 0 | 1 | 2)[] };
   const activeCurrent = { level: 2 as const, incidents: 1, checkedAt: time, affected: [{ name: "API", startedAt: time - 600_000 }] };
   const futbolCurrent = { level: 2 as const, incidents: 3, checkedAt: time, affected: [] };
   const healthyCurrent = { level: 0 as const, incidents: 0, checkedAt: time, affected: [] };
 
   const cases: ReturnType<typeof screenElements>[] = [
-    screenElements(providers[0], healthyCurrent, history, false, "ALL UP", time, false, 0, false, 5, false, false),
-    screenElements(providers[0], healthyCurrent, history, false, "ALL UP", time, false, 0, false, 5, false, true, "", true),
-    screenElements(providers[0], activeCurrent, history, false, "ISSUES", time, false, 0, false, 5, false, false, "1/2"),
-    screenElements(undefined, null, null, false, "CHECKING", time, false, 0, false, 0, false, false),
-    screenElements(providers[0], healthyCurrent, history, false, "ALL UP", time, false, 0, false, 5, false, false, "", false, true),
-    screenElements(providers[0], activeCurrent, history, false, "ISSUES", time, false, 0, false, 5, false, false, "", false, true),
-    screenElements(undefined, null, null, false, "OFF", time, false, 0, false, 0, false, false),
-    screenElements(providers[0], healthyCurrent, history, true, "ALL UP", time, false, 0, false, 5, false, false),
-    screenElements(providers[0], activeCurrent, history, true, "ISSUES", time, false, 0, true, 5, false, true, "", true),
-    screenElements(providers[3], futbolCurrent, history, true, "ISSUES", time, false, 0, false, 5, false, false),
-    screenElements(providers[0], null, null, true, "CHECKING", time, false, 0, false, 5, false, true, "", true),
-    screenElements(providers[0], healthyCurrent, history, true, "ALL UP", time, false, 0, false, 5, false, false, "", false, true),
-    screenElements(providers[0], activeCurrent, history, true, "ISSUES", time, false, 0, false, 5, false, false, "", false, true),
+    screenElements(providers[0], healthyCurrent, false, "ALL UP", time, false, 0, false, 5, false, false),
+    screenElements(providers[0], healthyCurrent, false, "ALL UP", time, false, 0, false, 5, false, true, "", true),
+    screenElements(providers[0], activeCurrent, false, "ISSUES", time, false, 0, false, 5, false, false, "1/2"),
+    screenElements(undefined, null, false, "CHECKING", time, false, 0, false, 0, false, false),
+    screenElements(providers[0], healthyCurrent, false, "ALL UP", time, false, 0, false, 5, false, false, "", false, true),
+    screenElements(providers[0], activeCurrent, false, "ISSUES", time, false, 0, false, 5, false, false, "", false, true),
+    screenElements(undefined, null, false, "OFF", time, false, 0, false, 0, false, false),
+    screenElements(providers[0], healthyCurrent, true, "ALL UP", time, false, 0, false, 5, false, false),
+    screenElements(providers[0], activeCurrent, true, "ISSUES", time, false, 0, true, 5, false, true, "", true),
+    screenElements(providers[3], futbolCurrent, true, "ISSUES", time, false, 0, false, 5, false, false),
+    screenElements(providers[0], null, true, "CHECKING", time, false, 0, false, 5, false, true, "", true),
+    screenElements(providers[0], healthyCurrent, true, "ALL UP", time, false, 0, false, 5, false, false, "", false, true),
+    screenElements(providers[0], activeCurrent, true, "ISSUES", time, false, 0, false, 5, false, false, "", false, true),
   ];
 
   for (const frame of cases) {
-    assert.equal(frame.length, 18);
+    assert.equal(frame.length, SLOT_COUNT);
     for (const el of frame) {
       if (el.display === "back" && el.type === "text" && el.text) {
         assert.notEqual(el.font, "tiny", `Back text "${el.text}" must not use tiny font`);
@@ -103,16 +66,20 @@ test("back screen avoids tiny font, mirrors history state and refresh, and align
     }
   }
 
-  // Futbol history back screen shows the IP count alongside the front.
-  const futbolHistory = cases[9];
-  assert.ok(futbolHistory.some(e => e.display === "back" && e.type === "text" && e.text === "3 IPs"));
+  // Futbol detail back screen shows the IP count alongside the front.
+  const futbolDetail = cases[9];
+  assert.ok(futbolDetail.some(e => e.display === "back" && e.type === "text" && e.text === "3 IPs"));
+  assert.ok(futbolDetail.some(e => e.display === "front" && e.type === "text" && e.text === "3 IPs" && e.font === "small"));
+  assert.ok(futbolDetail.some(e => e.display === "front" && e.type === "image" && e.path === "images/alert-FF4040-1.png"));
 
-  // History without a card aligns ALL UP, CHECKING, and stale ALL UP headers at y = 2.
+  // Detail without a card puts ALL UP, CHECKING, and stale ALL UP on one small line at y = 3.
   for (const frame of [cases[7], cases[10], cases[11]]) {
     const header = frame.find(e => e.id === "front-text-1")!;
     assert.ok(header.type === "text");
-    assert.equal(header.y, 2, `Expected y=2 for front history header "${header.text}"`);
+    assert.deepEqual([header.y, header.font], [3, "small"], `Expected a small line at y=3 for "${header.text}"`);
   }
+  // The detail screen has no history strip on either display.
+  for (const frame of cases) assert.ok(!frame.some(e => e.type === "xpmbitmap" && e.data !== "! XPM2\n1 1 1 1\n. c None\n."), "No strip");
 
   // Stale data keeps its status icon, words, and cards, and dims the front to 50%:
   // images by opacity, text by darker colours. No corner marker is drawn.
@@ -134,13 +101,13 @@ test("back screen avoids tiny font, mirrors history state and refresh, and align
   assert.ok(cases[5].some(e => e.display === "front" && e.type === "text" && e.text === "GitHub" && e.color === "#802020FF"), "The red name dims to 50%");
   assert.ok(cases[5].some(e => e.display === "front" && e.type === "text" && e.text === "1 major"));
   assert.ok(cases[5].some(e => e.display === "front" && e.type === "image" && e.path === "images/github.png"));
-  assert.ok(cases[11].some(e => e.display === "front" && e.type === "xpmbitmap" && e.opacity === 50), "The history strip dims too");
+  assert.ok(cases[11].some(e => e.display === "front" && e.type === "image" && e.path === "images/check-20B86A-1.png" && e.opacity === 50), "The detail status icon dims too");
   assert.ok(cases[11].some(e => e.display === "back" && e.type === "text" && e.text === "OLD 20:00 UTC - HOLD OK"));
   assert.ok(cases[11].some(e => e.display === "back" && e.type === "text" && e.text === "OLD" && e.align === "top_right" && e.font === "small" && e.x === 146));
   assert.ok(cases[12].some(e => e.display === "front" && e.type === "text" && e.text === "API"), "Stale data keeps incident cards");
   assert.ok(cases[12].some(e => e.display === "back" && e.type === "text" && e.text === "OLD 20:00 UTC - HOLD OK"));
   // The debug refresh marker is never dimmed.
-  const refreshingStale = screenElements(providers[0], healthyCurrent, history, true, "ALL UP", time, false, 0, false, 5, false, true, "", true, true);
+  const refreshingStale = screenElements(providers[0], healthyCurrent, true, "ALL UP", time, false, 0, false, 5, false, true, "", true, true);
   assert.ok(refreshingStale.some(e => e.display === "front" && e.type === "rectangle" && e.fill_colors?.[0] === "#409CFFFF"));
   assert.ok(!refreshingStale.some(e => e.display === "back" && e.type === "text" && e.text === "OLD"), "The rear OLD badge yields to the debug square");
   assert.ok(cases[6].some(e => e.display === "front" && e.type === "image" && e.path === "images/error-98A4AD-1.png"));
@@ -151,8 +118,8 @@ test("back screen avoids tiny font, mirrors history state and refresh, and align
   assert.ok(cases[10].some(e => e.display === "back" && e.type === "rectangle" && e.fill_colors?.[0] === "#D6DEE4FF"));
   // Refresh markers are debug-only; the text still reports the check.
   for (const frame of [
-    screenElements(providers[0], healthyCurrent, history, false, "ALL UP", time, false, 0, false, 5, false, true),
-    screenElements(providers[0], null, null, true, "CHECKING", time, false, 0, false, 5, false, true),
+    screenElements(providers[0], healthyCurrent, false, "ALL UP", time, false, 0, false, 5, false, true),
+    screenElements(providers[0], null, true, "CHECKING", time, false, 0, false, 5, false, true),
   ]) {
     assert.ok(!frame.some(e => e.type === "rectangle" && (e.fill_colors?.[0] === "#409CFFFF" || e.fill_colors?.[0] === "#D6DEE4FF")));
     assert.ok(frame.some(e => e.type === "text" && e.text === "REFRESHING..."));
@@ -161,11 +128,10 @@ test("back screen avoids tiny font, mirrors history state and refresh, and align
 
 test("several cards add a firmware-style scrollbar at the left edge; its track shows while browsing", () => {
   const time = Date.parse("2026-11-04T20:00:00Z");
-  const history = { firstDay: utcDay(time) - 38, days: Array(39).fill(0) as (-1 | 0 | 1 | 2)[] };
   const cards = (count: number) => ({ level: 2 as const, incidents: 1, checkedAt: time,
     affected: Array.from({ length: count }, (_, i) => ({ name: `S${i}`, startedAt: time - 600_000 })) });
   const frame = (count: number, index: number, browsing: boolean) =>
-    screenElements(providers[0], cards(count), history, true, "ISSUES", time, false, index, browsing, 5);
+    screenElements(providers[0], cards(count), true, "ISSUES", time, false, index, browsing, 5);
   const bitmap = (f: ReturnType<typeof frame>) => {
     const el = f.find(e => e.id === "front-xpmbitmap-0")!;
     assert.ok(el.type === "xpmbitmap");
@@ -176,24 +142,24 @@ test("several cards add a firmware-style scrollbar at the left edge; its track s
     assert.ok(el.type === "text");
     return el;
   };
-  // Column x=1 from row 1 down to row 14.
-  const column = (f: ReturnType<typeof frame>) => bitmap(f).data.split("\n").slice(11).map(row => row[0]).join("");
+  // Column x=1 from row 1 down to row 14, after the five XPM header lines.
+  const column = (f: ReturnType<typeof frame>) => bitmap(f).data.split("\n").slice(5).join("");
 
-  // One card: no scrollbar, three-row strip at y=12.
+  // One card: no scrollbar, just the empty bitmap slot.
   const single = frame(1, 0, false);
-  assert.equal(bitmap(single).y, 12);
-  assert.equal(bitmap(single).data.split("\n")[1], "39 3 7 1");
+  assert.equal(bitmap(single).data, "! XPM2\n1 1 1 1\n. c None\n.");
 
   // Several cards keep the card layout and add the scrollbar inside the 1 px edge margin.
   const auto = frame(3, 1, false);
   const el = bitmap(auto);
   const rows = el.data.split("\n");
-  assert.deepEqual([el.x, el.y, el.z_index, rows[1]], [1, 1, 0, "42 14 9 1"]);
+  assert.deepEqual([el.x, el.y, rows[1]], [1, 1, "1 14 3 1"]);
   assert.ok(rows.includes("g c #333333") && rows.includes("w c #FFFFFF"), "Firmware scrollbar colours");
-  for (const f of [single, auto]) assert.deepEqual([text(f, "front-text-1").y, text(f, "front-text-2").y], [0, 6]);
-  assert.ok(text(auto, "front-text-1").z_index! > el.z_index!, "Card text draws above the bitmap");
-  for (const row of rows.slice(11, 22)) assert.equal(row.slice(1), ".".repeat(41), "Only the scrollbar column is drawn above the strip");
-  assert.equal(rows[23], "..." + "a".repeat(39), "Strip stays at x=4..42, y=12..14");
+  for (const f of [single, auto]) {
+    const [name, duration] = [text(f, "front-text-1"), text(f, "front-text-2")];
+    assert.deepEqual([name.x, name.y, name.font, name.align, duration.x, duration.y, duration.font, duration.align],
+      [24, 0, "small", "top_mid", 24, 8, "small", "top_mid"]);
+  }
   assert.equal(text(auto, "front-text-0").text, "", "No separate browsing marker");
 
   // Thumb: max(14 / count, 3) rows at round((14 - thumb) * index / (count - 1)); track only while browsing.
@@ -209,7 +175,7 @@ test("several cards add a firmware-style scrollbar at the left edge; its track s
 test("issue summary: name over description, with the page at the end of line 1", () => {
   const time = Date.parse("2026-11-04T20:00:00Z");
   const front = (provider: typeof providers[number], current: { level: 0 | 1 | 2; incidents: number; maintenance?: boolean }, page = "", stale = false) => {
-    const frame = screenElements(provider, { ...current, checkedAt: time, affected: [] }, null, false, "ISSUES", time, false, 0, false, 5, false, false, page, false, stale);
+    const frame = screenElements(provider, { ...current, checkedAt: time, affected: [] }, false, "ISSUES", time, false, 0, false, 5, false, false, page, false, stale);
     return [0, 1, 2].map(i => frame.find(e => e.id === `front-text-${i}`)!) as Extract<typeof frame[number], { type: "text" }>[];
   };
   const p = (id: string) => providers.find(x => x.id === id)!;
@@ -240,17 +206,24 @@ test("issue summary: name over description, with the page at the end of line 1",
   assert.deepEqual([dimName.color, dimDescription.color, livePage.color], ["#802020FF", "#6B6F72FF", "#98A4ADFF"]);
 });
 
-test("the small-font width table covers every provider name, summary word, unit, and number", () => {
-  const words = ["major", "minor", "Major issue", "Minor issue", "Maintenance"];
-  const units = providers.flatMap(p => p.unit ? [p.unit, p.unit + "s"] : []);
-  for (const value of [...providers.map(p => p.name), ...words, ...units, "0123456789+./ kM"]) {
-    for (const ch of value) assert.ok(ch in SMALL_ADVANCE, `Missing small-font advance for "${ch}" in "${value}"`);
+test("small-font widths cover printable ASCII and long card names are cut to fit beside the panel", () => {
+  for (let code = 32; code <= 126; code++) {
+    const width = smallWidth(String.fromCharCode(code));
+    assert.ok(width >= 2 && width <= 6, `Advance for code ${code}`);
   }
+  assert.equal(smallWidth("Anthropic"), 33);
+  assert.equal(fitSmall("Webhooks", 42), "Webhooks");
+  const cut = fitSmall("MMMMMMMMM", 42);
+  assert.ok(cut.endsWith(".") && smallWidth(cut) <= 42, cut);
+  const time = Date.parse("2026-11-04T20:00:00Z");
+  const frame = screenElements(providers[0], { level: 2, incidents: 1, checkedAt: time, affected: [{ name: "MMMMMMMMM", startedAt: time }] }, true, "ISSUES", time);
+  const name = frame.find(e => e.id === "front-text-1")!;
+  assert.ok(name.type === "text" && smallWidth(name.text) <= 42, "The front card name fits in 42 px");
 });
 
 test("healthy summary text starts 2 px after the logo and dims with the check when old", () => {
   const time = Date.parse("2026-11-04T20:00:00Z");
-  const frame = (stale: boolean) => screenElements(providers[0], { level: 0, incidents: 0, checkedAt: time, affected: [] }, null, false, "ALL UP", time, false, 0, false, 5, false, false, "", false, stale);
+  const frame = (stale: boolean) => screenElements(providers[0], { level: 0, incidents: 0, checkedAt: time, affected: [] }, false, "ALL UP", time, false, 0, false, 5, false, false, "", false, stale);
   const texts = (f: ReturnType<typeof frame>) => f.filter(e => e.display === "front" && e.type === "text" && e.text).map(e => e.type === "text" && [e.text, e.x, e.color]);
   assert.deepEqual(texts(frame(false)), [["UPTIME", 20, "#98A4ADFF"], ["ALL UP", 20, "#D6DEE4FF"]]);
   assert.deepEqual(texts(frame(true)), [["UPTIME", 20, "#4C5257FF"], ["ALL UP", 20, "#6B6F72FF"]]);
@@ -258,9 +231,9 @@ test("healthy summary text starts 2 px after the logo and dims with the check wh
 });
 
 test("maintenance without an incident is flagged; an incident during maintenance is not", () => {
-  const plain = applySummary({ status: { indicator: "maintenance" }, incidents: [] }, null, now).current;
+  const plain = applySummary({ status: { indicator: "maintenance" }, incidents: [] }, now);
   assert.equal(plain.level, 1); assert.equal(plain.maintenance, true);
-  const withIncident = applySummary({ status: { indicator: "maintenance" }, incidents: [{ name: "API down", impact: "major", status: "investigating", started_at: "2026-01-02T11:00:00Z" }] }, null, now).current;
+  const withIncident = applySummary({ status: { indicator: "maintenance" }, incidents: [{ name: "API down", impact: "major", status: "investigating", started_at: "2026-01-02T11:00:00Z" }] }, now);
   assert.equal(withIncident.level, 2); assert.equal(withIncident.maintenance, undefined);
-  assert.equal(applySummary({ status: { indicator: "minor" }, incidents: [] }, null, now).current.maintenance, undefined);
+  assert.equal(applySummary({ status: { indicator: "minor" }, incidents: [] }, now).maintenance, undefined);
 });

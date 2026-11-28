@@ -12,7 +12,7 @@ const summary: Summary = { status: { indicator: 'none' }, incidents: source.inci
 normalize(providers[0], summary);
 
 test('real GitHub records preserve component names and recorded durations in replay', () => {
-  const { current } = applySummary(summary, null, now, true);
+  const current = applySummary(summary, now, true);
   assert.equal(current.incidents, 4);
   assert.equal(current.affected.length, 10);
   const cards = current.affected.map(service => incidentCard(service, now));
@@ -24,25 +24,29 @@ test('real GitHub records preserve component names and recorded durations in rep
 });
 
 test('live parsing excludes resolved records and advances the remaining incident age', () => {
-  const { current, history } = applySummary(summary, null, now);
+  const current = applySummary(summary, now);
   assert.equal(current.incidents, 1);
   assert.equal(current.affected.length, 1);
   assert.equal(current.affected[0].name, 'Actions');
   const start = Date.parse('2026-11-04T17:40:33.662Z');
   assert.deepEqual(incidentCard(current.affected[0], start + 42 * 60_000), {name:'Actions',duration:'42m'});
   assert.deepEqual(incidentCard(current.affected[0], start + 43 * 60_000), {name:'Actions',duration:'43m'});
-  const frame = screenElements(providers[0], current, history, true, summaryLabel(current), now);
+  const frame = screenElements(providers[0], current, true, summaryLabel(current), now);
   assert.ok(frame.some(e => e.type === 'text' && e.text === 'Actions'));
   assert.ok(!frame.some(e => e.type === 'text' && e.text === 'Actions' && e.scroll_rate), 'Incident cards remain static');
-  const stale = screenElements(providers[0], current, history, true, summaryLabel(current), now + 16 * 60_000, false, 0, false, 1, false, false, '', false, true);
+  const stale = screenElements(providers[0], current, true, summaryLabel(current), now + 16 * 60_000, false, 0, false, 1, false, false, '', false, true);
   assert.ok(stale.some(e => e.type === 'text' && e.text === 'Actions'), 'Stale data keeps its last incident cards');
   assert.ok(stale.some(e => e.display === 'front' && e.type === 'image' && e.opacity === 50), 'and dims them to 50%');
 });
 
-test('recovery replaces the card with the healthy header and keeps history centered', () => {
-  const { current, history } = applySummary({ status: { indicator: 'none' }, incidents: [] }, null, now);
-  const frame = screenElements(providers[0], current, history, true, summaryLabel(current), now);
+test('recovery replaces the card with the healthy status line', () => {
+  const current = applySummary({ status: { indicator: 'none' }, incidents: [] }, now);
+  const frame = screenElements(providers[0], current, true, summaryLabel(current), now);
   assert.equal(current.affected.length, 0);
-  assert.ok(frame.some(e => e.type === 'xpmbitmap' && e.display === 'front' && e.x === 23 && e.y === 10));
-  assert.ok(frame.some(e => e.type === 'xpmbitmap' && e.display === 'back' && e.x === 52 && e.y === 37));
+  const front = frame.filter(e => e.display === 'front');
+  assert.ok(front.some(e => e.type === 'text' && e.text === 'ALL UP' && e.font === 'small' && e.y === 3));
+  assert.ok(!frame.some(e => e.type === 'xpmbitmap' && e.data.includes('\n1 14 ')), 'No scrollbar without cards');
+  assert.ok(front.some(e => e.type === 'image' && e.path === 'images/check-20B86A-1.png'));
+  assert.ok(!frame.some(e => e.type === 'text' && e.text === 'Actions'));
+  assert.ok(frame.some(e => e.display === 'back' && e.type === 'text' && e.text === 'All clear'));
 });

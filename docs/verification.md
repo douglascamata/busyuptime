@@ -12,7 +12,7 @@ npm test
 
 Local captures, reports, diagnostic builds, and old design trials live under `.agents/` in separate subfolders. Git ignores this folder.
 
-Run `npm test` on your computer; no bar or live status-page connection is required. CI runs the same suite. The OpenAI refresh regression runs the compiled app in Node with captured feeds. It checks hold OK, the blue light (with Debug mode on), saved status and incident cards, cancellation before unrelated history, and rejection of a cut-off active entry. It simulates the firmware's premature EOF; it does not emulate its TLS stack or heap.
+Run `npm test` on your computer; no bar or live status-page connection is required. CI runs the same suite. The OpenAI refresh regression runs the compiled app in Node with captured feeds. It checks hold OK, the blue light (with Debug mode on), saved status and incident cards, and rejection of a cut-off active entry. It simulates the firmware's premature EOF; it does not emulate its TLS stack or heap.
 
 To run only this regression, including a fresh build:
 
@@ -29,7 +29,7 @@ For optional checks on the connected bar:
 
 Press the top button, then:
 
-    python3 script/capture.py history
+    python3 script/capture.py detail
 
 The optional device check exercises the top button, wheel, and refresh. It verifies that boot time stays unchanged, screens change, and no new JS fatal event appears. It saves the result in .agents/screenshots/device-verification.json.
 
@@ -52,7 +52,7 @@ To profile one manual Jira refresh on the bar:
 
     python3 script/profile_jira.py
 
-This builds an isolated copy with timing counters, copies the current cache and preferences, and sends a real long-OK event on the Jira page. Automatic polls are delayed in this copy so other providers do not affect the measurement. It records each request's header wait, body reads, conversion, parsing, input-handling pauses, and final display update. It restores the production app and removes the probe. The result is `.agents/screenshots/jira-optimized-refresh-profile.json`. `parseMs` includes `decodeMs`, `recordJsonMs`, and `foldMs`; do not add them twice. Counters add some overhead. Peak heap use is not measured.
+This builds an isolated copy with timing counters, copies the saved status and preferences, and sends a real long-OK event on the Jira detail screen. Automatic polls are delayed in this copy so other providers do not affect the measurement. It records each request's header wait, body reads, conversion, parsing, input-handling pauses, and final display update. It restores the production app and removes the probe. The result is `.agents/screenshots/jira-optimized-refresh-profile.json`. `parseMs` includes `decodeMs`, `recordJsonMs`, and `foldMs`; do not add them twice. Counters add some overhead. Peak heap use is not measured.
 
 ## ETag caching verification
 
@@ -60,9 +60,11 @@ On firmware 1.3.1:
 
     python3 script/profile_jira.py --etag
 
-This runs a full Jira history refresh, restarts the diagnostic app, then runs a conditional refresh using its saved ETag and repeats it in the same session. It verifies a 200 followed by two 304 responses, unchanged daily values, an updated history check time, and no device restart. Production cache and preferences stay intact. Results are saved in `.agents/screenshots/jira-etag-refresh-profile.json`.
+This holds OK on Jira twice in one session: a full live read, then a conditional read with the ETag kept in memory. It verifies a 200 followed by a 304, an unchanged status with an updated check time, and no device restart. ETags are not saved, so a restart reads in full again. Production status and preferences stay intact. Results are saved in `.agents/screenshots/jira-etag-refresh-profile.json`.
 
 ## Recorded measurements
+
+These were recorded before Uptime dropped incident history. The history requests they measure no longer exist; the live-request and navigation figures still describe the current parser.
 
 These are past diagnostic results moved from the README.
 They are individual measurements, not speed guarantees or current build sizes.

@@ -1,6 +1,7 @@
 # UX and display layout
 
-Uptime has two screens: summary and history. Both use the front and rear displays.
+Uptime has two screens: summary and detail. Both use the front and rear displays.
+Uptime shows live status only; it keeps no incident history.
 The front display is 72×16 pixels. The rear display is 160×80 pixels.
 Paths in this guide are relative to the repository root.
 
@@ -8,13 +9,13 @@ Paths in this guide are relative to the repository root.
 
 | Control | Action |
 | --- | --- |
-| Top Start / Pause button | Switch between summary and history; leave card browsing |
+| Top Start / Pause button | Switch between summary and detail; leave card browsing |
 | Wheel in summary | Select a provider with confirmed issues; wrap at either end |
-| Wheel in history | Select a provider, or select a card while browsing |
+| Wheel in detail | Select a provider, or select a card while browsing |
 | Short OK in summary | Refresh live status |
-| Short OK in history | Enter or leave card browsing |
-| Hold OK in history | Refresh the selected provider's live data and independent history |
-| Short Back in history | Leave browsing first; otherwise return to summary |
+| Short OK in detail | Enter or leave card browsing |
+| Hold OK in detail | Refresh the selected provider's live status |
+| Short Back in detail | Leave browsing first; otherwise return to summary |
 | Short Back in summary | Quit |
 | Hold Back | Firmware force-quit |
 
@@ -33,7 +34,7 @@ Healthy status shows UPTIME / ALL UP with the green heart-and-pulse logo and a g
 A provider with issues shows its colored pixel logo and two left-aligned `small` lines at x=20, 2 px after the logo (the guidelines' minimum):
 - Line 1, at y=0, is the provider name in the status colour: amber for minor incidents and maintenance, red for major ones.
 - Line 2, at y=8, is a white description: the count with its severity (`3 major`, `1 minor`, capped at `99+ major`), `Maintenance` when a status page reports maintenance with no active incident, or `Major issue` / `Minor issue` when the status is degraded without a listed incident. Providers with a unit show their count instead, shortened above 9,999 (`1234 IPs`, `12k IPs`, `1.2M IPs`).
-- The grey page, such as `1/2`, ends at x=66 on line 1, 1 px before the debug refresh marker, when more than one provider has confirmed issues. It is hidden when it would come closer than 3 px to the name (for example `Anthropic` with `12/16`); the rear title still shows `UPTIME 12/16`. Widths come from a small table of the firmware `small` font advances in `src/screens.ts`.
+- The grey page, such as `1/2`, ends at x=66 on line 1, 1 px before the debug refresh marker, when more than one provider has confirmed issues. It is hidden when it would come closer than 3 px to the name (for example `Anthropic` with `12/16`); the rear title still shows `UPTIME 12/16`. Widths come from the firmware `small` font advances in `src/screens.ts` (`SMALL_ADVANCES`).
 
 Healthy and loading summaries show the grey `UPTIME` caption and `ALL UP` or `CHECKING...` at x=20. The healthy check sits at `(59, 4)`.
 Loading shows `CHECKING...`, and `OFF` shows a muted gray `×`.
@@ -44,46 +45,34 @@ Providers that need attention rotate every four seconds.
 Automatic rotation includes providers still checking.
 The wheel selects only providers with confirmed issues.
 It skips healthy, checking, and disabled providers. Stale providers count by their last known status.
-Opening history selects the displayed provider.
+Opening detail selects the displayed provider.
 
 With multiple affected providers, the page `1/2` (front) and `UPTIME 1/2` (rear title) mean the first of two providers with confirmed issues.
 The page is hidden when only one provider has issues.
 One incident can affect several services and produce several cards.
 The rear summary shows the live count and check time.
 
-## History
+## Detail
 
-The left 48 pixels hold status, cards, and history. The right 24 pixels identify the provider.
+The left 48 pixels hold the status or incident card. The right 24 pixels identify the provider.
 The rear display shows the full provider name across the top.
 Provider display can be Logo or Name; see Settings below.
 
-The chart covers the latest 39 UTC days. Oldest is left; today is right.
-These are reported incident days, not measured uptime percentages.
-The feeds contain limited history. Unknown days have no visible column.
-
-| Color | Meaning |
-| --- | --- |
-| Green | No incident reported in known history |
-| Amber | A reported incident |
-| Red | A reported major or critical incident |
-| Blank | No known data |
-
-Daily columns have no gaps. Visible columns are centered in the chart area.
-The front strip has square ends and three rows.
-The middle row uses the full status color. Both outer rows use a matching precomputed glow.
-Colors do not blend between days. The chart area contains no text.
-The monochrome rear chart uses brighter columns for incident days.
-
-Without a card, a live status icon at `(4, 1)` and label at `(14, 2)` sit above the strip (`CHECKING...` centers at `x=24, y=2` without a `?` icon).
-Healthy status uses a green check and ALL UP. Issues use an alert.
-Stale data keeps its status icon, and the whole front history (strip, text, icons, and logo or name) dims to 50%; the dark panel keeps its colour.
+Front text uses the `small` font and centres on x=24.
+Without a card, a 7×7 status icon and one `small` line sit together in the middle: the icon at y=4 and the text at y=3, 3 px apart.
+Healthy status uses a green check and ALL UP. Issues without a listed component use an alert and ISSUES.
+`CHECKING...` appears alone, centred, until the provider's first check finishes.
+Stale data keeps its status icon, and the whole front detail (text, icons, and logo or name) dims to 50%; the dark panel keeps its colour.
 The rear screen uses `bold`, `normal`, and all-caps `small` (never `tiny`) and mirrors the live status label or Futbol IP count, refresh indicator, and stale hints: `OLD` right-aligned at `(146, 7)` and `OLD hh:mm UTC - HOLD OK` in the timestamp line.
+The rear logo and status icon share a row: y=32 without a card, y=46 with one.
 
 ## Incident cards and refresh
 
-During an active incident, the strip moves down to leave room for a static card.
-Each card shows an affected service and elapsed time since its incident was reported.
+During an active incident, the front shows a card instead of the status line.
+Each card shows an affected service on line 1 (y=0) and the time since its incident was reported on line 2 (y=8), such as `25m`, `3h` or `92h7m`.
 Services in the same incident share the same timer.
+Service names are cut to 9 characters, and on the front to 42 pixels, ending in `.` when shortened.
+A 3×3 dot in the panel shows the status colour.
 Cards advance every four seconds.
 
 With more than one card, a scrollbar runs along the left edge at x=1, rows 1–14.
@@ -91,7 +80,7 @@ It is drawn like the firmware's menu scrollbar: 1 pixel wide, with a white thumb
 The thumb is the track height divided by the card count, but never shorter than 3 rows.
 It moves evenly from the top (first card) to the bottom (last card).
 With 3 cards the thumb is 4 rows tall; from 5 cards up it is 3 rows.
-The card text and the strip keep the single-card layout; a single card has no scrollbar.
+The card text keeps the single-card layout; a single card has no scrollbar.
 
 Short OK enters card browsing and pauses automatic changes.
 While browsing, the scrollbar's track appears in white at 20% opacity (`#333333`), as in firmware menus while scrolling.
@@ -106,24 +95,19 @@ It disappears on completion or failure. Saved data stays visible.
 Repeated holds reuse the active request.
 
 Stale data keeps its cards and browsing mode, dimmed to 50%.
-Recovery restores the strip to its position without cards.
 Incident cards never scroll.
-The card timer runs only when history is visible, multiple cards exist, and browsing is off.
+The card timer runs only when detail is visible, multiple cards exist, and browsing is off.
 The same timer rotates providers in summary.
 
 ## Futbol
 
 Futbol shows reported blocked-IP counts instead of timed incidents.
 It combines observations across operators; it does not test the user's connection.
-Its daily chart records only local checks. Recovery preserves an earlier red observation on the same day.
 See [the adapter](providers.md#futbol-reported-ip-blocks) for feed and validation rules.
 
-The history header combines a red font-rendered `!` with a white count, such as `! 1 IP`.
-Two text elements share one baseline and form a centered line at x=24.
-There is no separate alert image. The strip uses the same center.
-Large counts put `IPs` on a second line and move history to y=12.
+Detail shows the alert icon in the status colour and the count, shortened above 9,999 as on the summary (`1234 IPs`, `12k IPs`), centred together like the status line.
+Futbol has no cards.
 Stale counts stay visible, dimmed to 50%.
-The build records unit-label widths in `src/unit_widths.json`; runtime code loads no font tables.
 
 ## Settings
 
@@ -133,18 +117,13 @@ Reopen Uptime to apply changes. Firmware saves the choices.
 | Setting | Default and behavior |
 | --- | --- |
 | Provider display | Logo; Name shows fitting labels still and longer labels bouncing |
+| Refresh | 5 minutes |
 | Providers → provider → Enabled | On for every provider; off removes it from polling and navigation |
-| Global refresh → Live | 5 minutes |
-| Global refresh → History | 1 hour |
-| Providers → provider → Live / History | Inherit; an explicit duration overrides that global interval |
+| Providers → provider → Refresh | Inherit; an explicit duration overrides the global Refresh |
 | Providers → AWS → Ignore Middle East | On by default; skips Bahrain (`me-south-1`) and UAE (`me-central-1`) incidents |
 | Debug mode | Off; on shows the front blue and rear white refresh markers during checks |
 
-Live choices are 1, 2, 5, 10, 15, 30, or 60 minutes.
-History choices are 15 or 30 minutes, or 1, 3, 6, 12, or 24 hours.
-GitHub, Anthropic, Jira, AWS, and Azure have separate Live and History controls.
-OpenAI and GCP get history with live data. Futbol builds history from local observations.
-These three providers have only a Live control.
+Refresh choices are 1, 2, 5, 10, 15, 30, or 60 minutes.
 Select Inherit to restore the global interval.
 Nested groups supply context, so leaf labels do not repeat group names.
 
@@ -153,10 +132,10 @@ They move only far enough to reveal clipped letters and never scroll out of view
 Changing providers resets the animation. Unchanged redraws do not restart it.
 Native playback uses no JavaScript animation timer.
 
-Settings load once after the first frame, before caches or polling.
+Settings load once after the first frame, before saved status or polling.
 Until then, CHECKING is visible and Back can quit.
 A failed read uses defaults.
-Disabled providers keep disk history but do not load it into memory.
+Disabled providers keep their saved status but do not load it into memory.
 All-off mode shows OFF and runs no polling or display timers. Back still quits.
 A one-launch demo includes its replay provider even when disabled.
 See [development](development.md#generated-settings-and-names) for settings and name generation.
@@ -165,49 +144,40 @@ See [development](development.md#generated-settings-and-names) for settings and 
 
 `src/screens.ts` renders normalized data. Firmware renders fonts.
 `src/main.ts` sends changed elements at priority 50. Colors use `#RRGGBBAA`.
-Navigation retains 18 fixed slots. Every slot keeps its ID, display, and element type.
+Navigation retains 17 fixed slots (`SLOT_COUNT`). Every slot keeps its ID, display, and element type.
 Unused slots use transparent or empty elements. Navigation never clears the display.
 
 | Display | Text | Rectangle | Bitmap | Image | Animation |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Front | 3 | 2 | 1 | 2 | 1 |
-| Rear | 4 | 1 | 1 | 2 | 1 |
+| Rear | 4 | 1 | 0 | 2 | 1 |
 
-The daily provider panel is dark, at (48, 0), size 24×16. It has no underline.
+The detail provider panel is dark, at (48, 0), size 24×16. It has no underline.
 Draw it at z-index 0 and its content at z-index 1.
-The two front rectangle slots hold the panel and refresh indicator.
+The two front rectangle slots hold the panel and refresh indicator. The front bitmap slot holds the card scrollbar.
 The provider's 16×16 logo canvas sits at (52, 0).
 The name viewport is 24×6 at (48, 5). Fitting names center by their visible pixels.
 Only overflowing names bounce. Each native animation has a `default` section.
 
 | Element | Front position |
 | --- | --- |
-| Blue refresh square (Debug mode only) | Summary (68, 1); history (69, 2); size 3×3 |
+| Blue refresh square (Debug mode only) | Summary (68, 1); detail (69, 2); size 3×3 |
 | Issue summary lines | Name and description at x=20; y=0 and y=8 (`small`) |
 | Issue summary page | Right-aligned at x=66 on line 1, grey `small`, at least 3 px after the name |
 | Healthy and loading summary text | Left-aligned at x=20 |
 | Summary healthy check | (59, 4) |
 | Card status square, Name mode | (69, 11), size 3×3 |
-| Status square, Logo mode | (69, 6), size 3×3 |
-| Card service and duration | Independent `top_mid` alignment at x=24; y=0 and y=6 |
+| Card status square, Logo mode | (69, 6), size 3×3 |
+| Card service and duration | `small`, `top_mid` at x=24; y=0 and y=8 |
 | Card scrollbar, several cards | x=1, rows 1–14; thumb always, track only while browsing |
-| History without a card | y=10 |
-| History with a card | y=12 |
+| Detail status icon and line | Centred together on x=24; icon y=4, `small` text y=3 |
+| Detail `CHECKING...` | `small`, `top_mid` at (24, 3) |
 
-The scrollbar and the strip share the single front bitmap slot.
-With several cards that bitmap covers x=1–42 and rows 1–14 at z-index 0.
-Its area above the strip is transparent except the scrollbar, and the card text draws above it at z-index 1.
 The firmware fades its menu scrollbar out 2 seconds after scrolling; the app has no animation timers, so the track instead shows for as long as browsing lasts.
 
 The Name-mode indicators have equal two-pixel outer vertical margins.
 Logo mode has one empty row between the refresh and status indicators.
 The name sits between the indicators. The indicator column starts at x=69.
-
-Center front daily columns around x=24 and rear columns around x=53.
-Odd widths can leave a one-pixel margin difference.
-The rear strip scales twofold. Its logo and status mark share its centerline.
-The front glow uses the [weather demo's channel formula](https://github.com/busy-app/weather-app/blob/main/src/graph.ts):
-`min(round(channel × 0.8) + 128, 255)`.
 
 Firmware clears the canvas on short Back.
 When Back stays inside the app, invalidate the cached frame and restore all slots.

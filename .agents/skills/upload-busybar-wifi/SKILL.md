@@ -61,7 +61,7 @@ mise exec -- npx busy-cli app run --addr 192.168.1.40 --password "$(cat "$PASSWO
 ## Step 4: Launch and verify
 
 1. In the **Apps** tab, open **Uptime**.
-2. Confirm its settings section renders (`Provider display`, `Global refresh`, and each provider under `Providers`) rather than *"No settings to adjust"* — this verifies `appmeta/settings.json` installed cleanly.
+2. Confirm its settings section renders (`Provider display`, `Refresh`, and each provider under `Providers`) rather than *"No settings to adjust"* — this verifies `appmeta/settings.json` installed cleanly.
 3. Click **Start** (if using the web UI) and confirm:
    - The button changes to **Stop**.
    - The live device screen preview shows Uptime rendering cleanly without magenta missing-image boxes.

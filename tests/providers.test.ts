@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {IncidentStream, SummaryStream, readIncidents} from '../src/incidents.ts';
 import {providers, normalize} from '../src/providers.ts';
-import {applySummary, dailyDots, utcDay, incidentCard} from '../src/status.ts';
+import {applySummary, incidentCard} from '../src/status.ts';
 
 const now = Date.parse('2026-11-04T19:00:00Z');
 const fixture = (name: string) => readFileSync(new URL('./fixtures/' + name, import.meta.url), 'utf8');
@@ -42,7 +42,7 @@ test('shared parser reads real provider records and discards long update bodies'
   assert.deepEqual(items, [{id:'one',incident_updates:null,components:[{name:'API'}]}]);
 });
 
-test('Jira streams its full history and maps a real three-service incident to timed cards', async () => {
+test('Jira reads only its live summary and maps a real three-service incident to timed cards', async () => {
   const original = globalThis.fetch;
   const raw = fixture('jira-incidents.json');
   const provider = providers.find(p => p.id === 'jira')!;
@@ -58,18 +58,14 @@ test('Jira streams its full history and maps a real three-service incident to ti
   try {
     const result = await provider.read(provider.base, now, () => false);
     assert.deepEqual(calls, ['/api/v2/summary.json']);
-    const current = applySummary(normalize(provider, result.summary!), null, now).current;
+    const current = applySummary(normalize(provider, result.summary!), now);
     assert.equal(current.incidents, 1);
     assert.equal(current.level, 2);
     assert.deepEqual(current.affected.map(c => c.name), ['Content', 'Search', 'Automate']);
     assert.ok(current.affected.every(c => c.startedAt === Date.parse('2026-11-02T00:10:48.681Z')));
-    const replay = applySummary(normalize(provider, {status:{indicator:'none'},incidents:[incident]}), null, now, true).current;
+    const replay = applySummary(normalize(provider, {status:{indicator:'none'},incidents:[incident]}), now, true);
     assert.equal(incidentCard(replay.affected[0], now).duration, '28m');
-    const history = await provider.history!(provider.base, now, () => false);
-    const issues = history.days.flatMap((level, i) => level > 0 ? [[new Date((history.firstDay+i)*86400000).toISOString().slice(0,10),level]] : []);
-    assert.deepEqual(issues, [['2026-10-01',2],['2026-10-21',1],['2026-11-02',2]]);
-    assert.equal(history.days.length,39);
-    assert.ok(history.days.every(level=>level>=0), 'The feed covers the entire visible history');
+    assert.equal('history' in provider, false, 'Providers have no history fetcher');
   } finally { globalThis.fetch = original; }
 });
 
@@ -86,19 +82,25 @@ test('stream handles every byte boundary and rejects truncated or oversized reco
   assert.throws(()=>scanner(()=>{}).push('{"incidents":[{"name":"'+'x'.repeat(17000)),/memory budget/);
 });
 
-test('history spans UTC year boundaries, preserves severity, and leaves unavailable days blank', async () => {
+test('the incident list keeps only unresolved incidents across 1-byte chunks and rejects invalid dates', async () => {
   const original = globalThis.fetch;
-  const time = Date.parse('2026-01-02T12:00:00Z');
+  const record = (id: string, status: string, extra = {}) => ({id,name:'Issue '+id,impact:'major',status,created_at:'2026-11-04T12:00:00Z',components:[{name:'API'}],...extra});
   globalThis.fetch = async () => chunks(JSON.stringify({incidents:[
-    {id:'one',name:'API',impact:'major',status:'resolved',created_at:'2025-12-31T23:00:00Z',resolved_at:'2026-01-01T01:00:00Z'},
+    record('old','resolved',{resolved_at:'2026-11-04T13:00:00Z'}),
+    record('pm','postmortem',{resolved_at:'2026-11-04T13:00:00Z'}),
+    record('open','investigating'),
+    record('watch','monitoring',{started_at:'2026-11-04T11:00:00Z'}),
   ]}), 1);
   try {
-    const result = await readIncidents('https://example.test',time,()=>false);
-    assert.deepEqual(dailyDots(result.history,time).slice(-3),[2,2,0]);
-    assert.equal(result.history.days[0],-1);
-    assert.deepEqual(result.incidents,[]);
+    const result = await readIncidents('https://example.test',now,()=>false);
+    assert.deepEqual(result.incidents.map(i=>[i.id,i.status]),[['open','investigating'],['watch','monitoring']]);
+    assert.equal(result.unchanged,undefined);
     globalThis.fetch = async()=>chunks('{"incidents":[]}');
-    assert.ok((await readIncidents('x',time,()=>false)).history.days.every(v=>v===-1));
+    assert.deepEqual((await readIncidents('x',now,()=>false)).incidents,[]);
+    globalThis.fetch = async()=>chunks(JSON.stringify({incidents:[record('bad','investigating',{created_at:'soon'})]}));
+    await assert.rejects(readIncidents('x',now,()=>false),/Invalid incident date/);
+    globalThis.fetch = async()=>chunks(JSON.stringify({incidents:[record('bad','resolved',{resolved_at:null})]}));
+    await assert.rejects(readIncidents('x',now,()=>false),/Invalid incident date/);
   } finally {globalThis.fetch=original;}
 });
 
@@ -119,13 +121,12 @@ test('OpenAI joins feed components by incident id and uses API timestamps for du
     assert.equal(result.summary!.incidents.length,2);
     assert.deepEqual(result.summary!.incidents[0].components,[{name:'File uploads'}]);
     assert.ok(result.summary!.incidents[1].components!.length > 1);
-    const current=applySummary(normalize(provider,result.summary!),null,now).current;
+    const current=applySummary(normalize(provider,result.summary!),now);
     assert.equal(current.incidents,2);assert.equal(current.level,1);
     assert.equal(current.affected[0].name,'Uploads');
     assert.equal(current.affected[0].startedAt,Date.parse(data.incidents[0].created_at));
     assert.equal(current.affected[0].endedAt,undefined);
     assert.equal(calls.length,3);
-    assert.ok(result.history!.days[utcDay(Date.parse('2026-11-03'))-result.history!.firstDay] > 0);
   } finally {globalThis.fetch=original;}
 });
 
@@ -135,7 +136,7 @@ test('Anthropic maps real components to compact cards; missing components use it
   const raw=data.incidents.find((i:any)=>i.components.some((c:any)=>c.name.includes('Claude API')));
   assert.ok(raw);
   const summary=normalize(provider,{status:{indicator:'none'},incidents:[raw]});
-  const current=applySummary(summary,null,now,true).current;
+  const current=applySummary(summary,now,true);
   assert.ok(current.affected.some(c=>incidentCard(c,now).name==='API'));
   const fallback=normalize(provider,{status:{indicator:'minor'},incidents:[{name:'Service issue',impact:'minor',status:'investigating',created_at:new Date(now).toISOString()}]});
   assert.equal(fallback.incidents[0].components![0].name,'Anthropic');
@@ -161,7 +162,7 @@ test('many active incidents cannot grow retained state beyond its memory budget'
   try {await assert.rejects(readIncidents('https://test',now,()=>false),/memory budget/);}finally{globalThis.fetch=original;}
 });
 
-test('history skips large component metadata while live checks keep the record limit', async () => {
+test('large component metadata hits the record limit even on a resolved incident', async () => {
   const original = globalThis.fetch;
   const raw = JSON.stringify({incidents:[{
     id:'metadata',name:'API issue',impact:'major',status:'resolved',
@@ -170,9 +171,6 @@ test('history skips large component metadata while live checks keep the record l
   }]});
   globalThis.fetch = async () => chunks(raw, 2048);
   try {
-    const result = await readIncidents('https://test', now, () => false, false);
-    assert.deepEqual(result.history.days.slice(-2), [2,2]);
-    assert.deepEqual(result.incidents, []);
     await assert.rejects(readIncidents('https://test', now, () => false), /memory budget/);
   } finally { globalThis.fetch = original; }
 });
@@ -196,7 +194,7 @@ test('OpenAI component enrichment also respects the retained incident budget', a
   try {await assert.rejects(providers[1].read(providers[1].base,now,()=>false),/memory budget/);}finally{globalThis.fetch=original;}
 });
 
-test('OpenAI stops after complete entries for every active incident, before unrelated history', async () => {
+test('OpenAI stops after complete entries for every active incident, before unrelated feed entries', async () => {
   const original = globalThis.fetch;
   const data = JSON.parse(fixture('openai-incidents.json'));
   data.incidents = data.incidents.slice(0, 2).map((item:any) => ({...item,status:'monitoring',resolved_at:null}));
@@ -211,7 +209,7 @@ test('OpenAI stops after complete entries for every active incident, before unre
     return {ok:true,body:{getReader:()=>({
       read:async()=>{
         const parts=[feed.slice(0,first),feed.slice(first,second)];
-        assert.ok(reads < parts.length, 'Unrelated history must not be downloaded');
+        assert.ok(reads < parts.length, 'Unrelated feed entries must not be downloaded');
         return {done:false,value:new TextEncoder().encode(parts[reads++])};
       },
       cancel:async()=>{cancelled=true;},
@@ -335,42 +333,29 @@ function byteChunks(data: Uint8Array, size = 127, headers?: Record<string, strin
   }}), headers ? { headers } : undefined);
 }
 
-test('AWS streams real UTF-16BE /public/currentevents live and /public/events history across odd and aligned chunks with Middle East filter', async () => {
+test('AWS streams real UTF-16BE and UTF-8 /public/currentevents across odd and aligned chunks with the Middle East filter', async () => {
   const original = globalThis.fetch;
   const curBytes = readFileSync(new URL('./fixtures/aws-currentevents.json', import.meta.url));
-  const histBytes = readFileSync(new URL('./fixtures/aws-events.json', import.meta.url));
   const awsNow = Date.parse('2026-11-24T00:00:00Z');
   const provider = providers.find(p => p.id === 'aws')!;
+  const paths: string[] = [];
   try {
-    // Default (ignore_middle_east: true): skips UAE & Bahrain in both live and history (odd & aligned chunk sizes).
+    // Default (ignore_middle_east: true): skips UAE & Bahrain (odd & aligned chunk sizes).
     for (const chunkSize of [113, 2048]) {
-      globalThis.fetch = async () => byteChunks(curBytes, chunkSize);
+      globalThis.fetch = async input => { paths.push(new URL(String(input)).pathname); return byteChunks(curBytes, chunkSize); };
       const filteredLive = await provider.read(provider.base, awsNow, () => false);
       assert.equal(filteredLive.summary!.status.indicator, 'none');
       assert.deepEqual(filteredLive.summary!.incidents, []);
-
-      globalThis.fetch = async () => byteChunks(histBytes, chunkSize);
-      const filteredHist = await provider.history!(provider.base, awsNow, () => false);
-      const filteredIssues = filteredHist.days.flatMap((level, i) => level > 0 ? [[new Date((filteredHist.firstDay + i) * 86400000).toISOString().slice(0, 10), level]] : []);
-      assert.deepEqual(filteredIssues, [
-        ['2026-10-30', 1], ['2026-11-06', 1], ['2026-11-07', 1],
-        ['2026-11-11', 1], ['2026-11-12', 1], ['2026-11-15', 1],
-      ]);
-      assert.ok(filteredHist.days.every(level => level >= 0));
     }
+    assert.deepEqual(paths, ['/public/currentevents', '/public/currentevents'], 'Only the live endpoint is read');
 
-    // With ignore_middle_east: false: includes real UAE & Bahrain outages in live and history.
+    // With ignore_middle_east: false: includes the real UAE & Bahrain outages.
     globalThis.fetch = async () => byteChunks(curBytes, 113);
-    const live = await provider.read(provider.base, awsNow, () => false, undefined, null, { ignore_middle_east: false });
-    const current = applySummary(normalize(provider, live.summary!), null, awsNow).current;
+    const live = await provider.read(provider.base, awsNow, () => false, undefined, { ignore_middle_east: false });
+    const current = applySummary(normalize(provider, live.summary!), awsNow);
     assert.equal(current.incidents, 2);
     assert.equal(current.level, 2);
     assert.deepEqual(current.affected.map(c => c.name), ['UAE', 'Bahrain']);
-
-    globalThis.fetch = async () => byteChunks(histBytes, 113);
-    const hist = await provider.history!(provider.base, awsNow, () => false, null, { ignore_middle_east: false });
-    assert.equal(hist.days.length, 39);
-    assert.ok(hist.days.every(d => d === 2), 'Open regional outages span the entire 39-day window');
 
     // Empty UTF-16BE [] live response reports healthy across 1-byte chunks.
     globalThis.fetch = async () => byteChunks(new Uint8Array([0xfe, 0xff, 0x00, 0x5b, 0x00, 0x5d]), 1);
@@ -378,29 +363,25 @@ test('AWS streams real UTF-16BE /public/currentevents live and /public/events hi
     assert.equal(emptyLive.summary!.status.indicator, 'none');
     assert.deepEqual(emptyLive.summary!.incidents, []);
 
-    // Resolved UTF-8 history feed produces daily amber/red history marks across tiny 7-byte chunks.
-    const resolved = JSON.stringify([
-      { service: 'EC2', region: 'us-east-1', typeCode: 'AWS_EC2_OPERATIONAL_ISSUE', startTime: Date.parse('2026-11-11T15:40:00Z'), endTime: Date.parse('2026-11-12T05:55:00Z'), metadata: { EVENT_LOG: '[{"status":1},{"status":0}]' } },
-      { service: 'APIGATEWAY', region: 'us-west-2', typeCode: 'AWS_APIGATEWAY_OPERATIONAL_ISSUE', startTime: Date.parse('2026-11-15T12:00:00Z'), endTime: Date.parse('2026-11-15T14:00:00Z'), metadata: { EVENT_LOG: '[{"status":3},{"status":0}]' } },
-      { service: 'EC2', region: 'us-east-1', typeCode: 'AWS_EC2_OPERATIONAL_ISSUE', startTime: Date.parse('2026-09-21T23:00:00Z'), endTime: Date.parse('2026-09-22T00:00:00Z'), metadata: { EVENT_LOG: '[{"status":1},{"status":0}]' } },
+    // UTF-8 events across tiny 7-byte chunks: status 0 is resolved, 1 is minor, 3 is major; Middle East is skipped.
+    const events = JSON.stringify([
+      { date: '1795000000', region_name: 'N. Virginia', status: '1', service: 'ec2-us-east-1', service_name: 'Amazon EC2', summary: 'Increased latency', event_log: '[{"status":1}]' },
+      { date: '1795000600', region_name: 'Oregon', status: '0', service: 'lambda-us-west-2', service_name: 'AWS Lambda', summary: 'Resolved' },
+      { date: '1795001200', region_name: 'UAE', status: '3', service: 'multipleservices-me-central-1', service_name: 'Multiple services', summary: 'Region Availability' },
+      { date: '1795001800', region_name: 'Oregon', status: '3', service: 'multipleservices-us-west-2', service_name: 'Multiple services', summary: 'Region impairment' },
     ]);
-    globalThis.fetch = async () => byteChunks(new TextEncoder().encode(resolved), 7);
-    const healthyHist = await provider.history!(provider.base, awsNow, () => false);
-    const issues = healthyHist.days.flatMap((level, i) => level > 0 ? [[new Date((healthyHist.firstDay + i) * 86400000).toISOString().slice(0, 10), level]] : []);
-    assert.deepEqual(issues, [['2026-11-11', 1], ['2026-11-12', 1], ['2026-11-15', 2]]);
-    assert.ok(healthyHist.days.every(level => level >= 0));
+    globalThis.fetch = async () => byteChunks(new TextEncoder().encode(events), 7);
+    const utf8 = await provider.read(provider.base, awsNow, () => false);
+    assert.equal(utf8.summary!.status.indicator, 'major');
+    assert.deepEqual(utf8.summary!.incidents.map(i => [i.impact, i.components![0].name, i.started_at]),
+      [['minor', 'Amazon EC2', new Date(1795000000_000).toISOString()], ['major', 'Oregon', new Date(1795001800_000).toISOString()]]);
+    assert.deepEqual(applySummary(normalize(provider, utf8.summary!), awsNow).affected.map(c => c.name), ['EC2', 'Oregon']);
 
-    // Truncated live stream retries 3 times; truncated history retries 2 times.
+    // A truncated live stream retries 3 times.
     let liveAttempts = 0;
-    let histAttempts = 0;
-    globalThis.fetch = async input => {
-      if (String(input).endsWith('/currentevents')) { liveAttempts++; return byteChunks(curBytes.subarray(0, 501), 99); }
-      histAttempts++; return byteChunks(histBytes.subarray(0, 501), 99);
-    };
+    globalThis.fetch = async () => { liveAttempts++; return byteChunks(curBytes.subarray(0, 501), 99); };
     await assert.rejects(provider.read(provider.base, awsNow, () => false), /Incomplete AWS events/);
-    await assert.rejects(provider.history!(provider.base, awsNow, () => false), /Incomplete AWS events/);
     assert.equal(liveAttempts, 3);
-    assert.equal(histAttempts, 2);
   } finally { globalThis.fetch = original; }
 });
 
@@ -423,21 +404,13 @@ test('GCP streams real incidents.json, caps active products, and revalidates wit
   };
   try {
     const first = await provider.read(provider.base, gcpNow, () => false);
-    assert.equal(first.summary!.status.indicator, 'none');
-    assert.equal(first.etag, lm);
-    assert.equal(first.history!.etag, lm, 'GCP validator must persist in history.etag across restarts');
-    const issues = first.history!.days.flatMap((level, i) => level > 0 ? [[new Date((first.history!.firstDay + i) * 86400000).toISOString().slice(0, 10), level]] : []);
-    assert.deepEqual(issues, [['2026-10-08', 1], ['2026-10-09', 1], ['2026-10-20', 1]]);
-    assert.ok(first.history!.days.every(level => level >= 0));
+    assert.deepEqual(first, { summary: { status: { indicator: 'none' }, incidents: [] }, etag: lm });
 
-    // Same UTC day sends If-Modified-Since even when in-memory liveEtag is undefined (warm restart).
-    const second = await provider.read(provider.base, gcpNow + 60_000, () => false, undefined, first.history);
-    assert.deepEqual(second, { unchanged: true, etag: lm });
-    assert.equal(cancelled, 1);
-
-    // Next UTC day drops validator and performs full read.
-    await provider.read(provider.base, gcpNow + 86_400_000, () => false, first.etag, first.history);
-    assert.deepEqual(headersSent, [null, lm, null]);
+    // The returned Last-Modified revalidates the next check, including after midnight UTC.
+    assert.deepEqual(await provider.read(provider.base, gcpNow + 60_000, () => false, first.etag), { unchanged: true, etag: lm });
+    assert.deepEqual(await provider.read(provider.base, gcpNow + 86_400_000, () => false, first.etag), { unchanged: true, etag: lm });
+    assert.equal(cancelled, 2);
+    assert.deepEqual(headersSent, [null, lm, lm]);
 
     // Replay real multi-product incident as active: product cards stay bounded and aliased.
     const parsed = JSON.parse(raw);
@@ -446,7 +419,7 @@ test('GCP streams real incidents.json, caps active products, and revalidates wit
     parsed[1].status_impact = 'SERVICE_OUTAGE';
     globalThis.fetch = async () => chunks(JSON.stringify(parsed), 97);
     const activeRes = await provider.read(provider.base, gcpNow, () => false);
-    const current = applySummary(normalize(provider, activeRes.summary!), activeRes.history!, gcpNow).current;
+    const current = applySummary(normalize(provider, activeRes.summary!), gcpNow);
     assert.equal(current.incidents, 2);
     assert.equal(current.level, 2);
     assert.equal(activeRes.summary!.incidents[0].components!.length, 6, 'Multi-product outages stay bounded');
@@ -460,56 +433,42 @@ test('GCP streams real incidents.json, caps active products, and revalidates wit
   } finally { globalThis.fetch = original; }
 });
 
-test('Azure streams real RSS feed and Post-Incident Review history HTML with truncation checks', async () => {
+test('Azure streams its real RSS feed with truncation checks', async () => {
   const original = globalThis.fetch;
   const provider = providers.find(p => p.id === 'azure')!;
   const feedRaw = fixture('azure-feed.xml');
-  const histRaw = fixture('azure-history.html');
   const azNow = Date.parse('2026-10-15T12:00:00Z');
+  const paths: string[] = [];
   globalThis.fetch = async input => {
     const path = new URL(String(input)).pathname;
-    if (path.endsWith('/status/feed/')) return chunks(feedRaw, 43);
-    assert.equal(path, '/en-us/statushistoryapi/');
-    return chunks(histRaw, 173);
+    paths.push(path);
+    return chunks(feedRaw, 43);
   };
   try {
     const healthyRes = await provider.read(provider.base, azNow, () => false);
     assert.equal(healthyRes.summary!.status.indicator, 'none');
     assert.deepEqual(healthyRes.summary!.incidents, []);
-
-    const history = await provider.history!(provider.base, azNow, () => false);
-    const issues = history.days.flatMap((level, i) => level > 0 ? [[new Date((history.firstDay + i) * 86400000).toISOString().slice(0, 10), level]] : []);
-    assert.deepEqual(issues, [['2026-09-29', 1], ['2026-09-30', 1]]);
-    assert.equal(history.days.at(-1), 0);
-
-    // Byte-level HTML scanner handles tiny 5-byte chunks splitting tags and closing delimiters.
-    globalThis.fetch = async () => chunks(histRaw, 5);
-    const tinyHistory = await provider.history!(provider.base, azNow, () => false);
-    assert.deepEqual(tinyHistory.days, history.days);
+    assert.deepEqual(paths, ['/en-us/status/feed/'], 'Only the live feed is read');
 
     // Active + mitigated RSS items: active items produce aliased timed cards; mitigated items are excluded.
     const activeFeed = `<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>Azure Status</title>
       <item><title><![CDATA[Active - Azure Data Factory &ndash; Pipeline Failures &ndash; UK South]]></title><pubDate>Thu, 15 Oct 2026 11:00:00 GMT</pubDate><description>Major outage affecting pipelines.</description></item>
       <item><title>Mitigated - Azure OpenAI Service - Latency</title><pubDate>Thu, 15 Oct 2026 09:00:00 GMT</pubDate><description>Resolved.</description></item>
     </channel></rss>`;
-    globalThis.fetch = async () => chunks(activeFeed, 31);
-    const activeRes = await provider.read(provider.base, azNow, () => false);
-    const current = applySummary(normalize(provider, activeRes.summary!), null, azNow).current;
-    assert.equal(current.incidents, 1);
-    assert.equal(current.level, 2);
-    assert.deepEqual(current.affected.map(c => c.name), ['Data Fact']);
-    assert.equal(incidentCard(current.affected[0], azNow).duration, '1h');
+    for (const size of [1, 31]) {
+      globalThis.fetch = async () => chunks(activeFeed, size);
+      const activeRes = await provider.read(provider.base, azNow, () => false);
+      const current = applySummary(normalize(provider, activeRes.summary!), azNow);
+      assert.equal(current.incidents, 1);
+      assert.equal(current.level, 2);
+      assert.deepEqual(current.affected.map(c => c.name), ['Data Fact']);
+      assert.equal(incidentCard(current.affected[0], azNow).duration, '1h');
+    }
 
-    // Truncated RSS and truncated history HTML trigger immediate retries (3 for live, 2 for history).
+    // A truncated RSS feed triggers immediate retries (3 attempts).
     let liveTries = 0;
-    let histTries = 0;
-    globalThis.fetch = async input => {
-      if (String(input).endsWith('/status/feed/')) { liveTries++; return chunks('<rss><channel><item><title>Cut'); }
-      histTries++; return chunks(histRaw.slice(0, -120));
-    };
+    globalThis.fetch = async () => { liveTries++; return chunks('<rss><channel><item><title>Cut'); };
     await assert.rejects(provider.read(provider.base, azNow, () => false), /Incomplete Azure feed/);
-    await assert.rejects(provider.history!(provider.base, azNow, () => false), /Incomplete Azure history/);
     assert.equal(liveTries, 3);
-    assert.equal(histTries, 2);
   } finally { globalThis.fetch = original; }
 });

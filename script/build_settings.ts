@@ -3,11 +3,11 @@ import { writeFileSync } from 'node:fs';
 import { providers } from '../src/providers.ts';
 import { DEFAULT_MINUTES } from '../src/refresh.ts';
 
-function interval(kind: keyof typeof DEFAULT_MINUTES, inherit = false) {
-  const minutes = kind === 'live' ? [1, 2, 5, 10, 15, 30, 60] : [15, 30, 60, 180, 360, 720, 1440];
+function interval(label: string, inherit = false, description?: string) {
+  const minutes = [1, 2, 5, 10, 15, 30, 60];
   return {
-    type: 'enum', label: kind === 'live' ? 'Live' : 'History',
-    default: inherit ? 'inherit' : String(DEFAULT_MINUTES[kind]),
+    type: 'enum', label, ...(description ? { description } : {}),
+    default: inherit ? 'inherit' : String(DEFAULT_MINUTES),
     options: [
       ...(inherit ? [{ value: 'inherit', label: 'Inherit' }] : []),
       ...minutes.map(value => ({ value: String(value), label: value < 60 ? `${value} min` : `${value / 60} h` })),
@@ -22,21 +22,17 @@ const schema = {
   fields: {
     provider_display: {
       type: 'enum', label: 'Provider display',
-      description: 'Front history panel. Reopen Uptime to apply.', default: 'logo',
+      description: 'Detail screen panel. Reopen Uptime to apply.', default: 'logo',
       options: [{ value: 'logo', label: 'Logo' }, { value: 'name', label: 'Name' }],
     },
-    refresh: {
-      type: 'group', label: 'Global refresh', description: 'Default intervals. Reopen Uptime to apply.',
-      fields: { live: interval('live'), history: interval('history') },
-    },
+    refresh: interval('Refresh', false, 'How often to check each service. Reopen Uptime to apply.'),
     providers: {
       type: 'group', label: 'Providers',
       fields: Object.fromEntries(providers.map(provider => [provider.id, {
-        type: 'group', label: provider.name, description: 'Inherit uses the global interval.',
+        type: 'group', label: provider.name, description: 'Inherit uses the global Refresh.',
         fields: {
           enabled: { type: 'boolean', label: 'Enabled', default: true, description: 'Reopen Uptime to apply.' },
-          ...(provider.read ? { live: interval('live', true) } : {}),
-          ...(provider.history ? { history: interval('history', true) } : {}),
+          live: interval('Refresh', true),
           ...(provider.id === 'aws' ? {
             ignore_middle_east: {
               type: 'boolean', label: 'Ignore Middle East', default: true,

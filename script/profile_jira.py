@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Profile one Jira hold-OK refresh in an isolated app; restore Uptime afterward."""
+"""Profile one Jira hold-OK live check in an isolated app; restore Uptime afterward."""
 import argparse, json, shutil, subprocess, time, socket, tempfile
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -7,7 +7,7 @@ from urllib.error import HTTPError
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--host", default="10.0.4.20")
-parser.add_argument("--etag", action="store_true", help="Measure full history, then conditional reads after restart and in the same session")
+parser.add_argument("--etag", action="store_true", help="Hold OK twice in one session: a full read, then a conditional read with the in-memory ETag")
 args = parser.parse_args()
 root = Path(__file__).resolve().parent.parent
 temp_base = Path.home() / "code/tmp/uptime-optimize-25325b"
@@ -77,29 +77,30 @@ s = patch(s, '  const reader = response.body!.getReader();',
     '  const timing=profile.requests[profile.requests.length-1];\n  const startedAt=timing.startedAt;\n  const reader = response.body!.getReader();')
 s = patch(
     s,
-    "      const chunk = await reader.read();",
-    """      const readAt=Date.now();
-      const chunk = await reader.read();
-      timing.readMs+=Date.now()-readAt; timing.reads++;""",
+    "      const chunk = await readChunk();",
+    """      const profileReadAt=Date.now();
+      const chunk = await readChunk();
+      timing.readMs+=Date.now()-profileReadAt; timing.reads++;""",
 )
 s = patch(
     s,
-    "        if (push(chunk.value.subarray(offset, offset + 2048))) return true;",
+    "        if (push(slice)) return true;",
     """        const parseAt=Date.now();
-        const done=push(chunk.value.subarray(offset,offset+2048));
+        const done=push(slice);
         timing.parseMs+=Date.now()-parseAt;
         if(done)return true;""",
 )
 s = patch(
     s,
-    "export const byteText = (bytes: Uint8Array): string => String.fromCharCode.apply(null, bytes as unknown as number[]);",
+    "export function byteText(bytes: Uint8Array): string {",
     """export function byteText(bytes: Uint8Array): string {
   const start=Date.now();
-  const text=String.fromCharCode.apply(null,bytes as unknown as number[]);
+  const text=byteTextRaw(bytes);
   const timing=profile.requests[profile.requests.length-1];
   timing.decodeMs+=Date.now()-start; timing.decodedBytes+=bytes.length;
   return text;
-}""",
+}
+function byteTextRaw(bytes: Uint8Array): string {""",
 )
 s = patch(
     s,
@@ -126,20 +127,16 @@ s = patch(
 p.write_text(s)
 p = work / "src/incidents.ts"
 s = 'import { profile } from "./profile.ts";\n' + p.read_text()
+# Jira's live check is readSummary over summary.json.
 s = patch(
-    s, "    parser.finish();", "    const finalizeAt=Date.now();\n    parser.finish();"
+    s, "    const status = parser.finish();", "    const finalizeAt=Date.now();\n    const status = parser.finish();\n    profile.requests[profile.requests.length-1].finalizeMs=Date.now()-finalizeAt;"
 )
 s = patch(
     s,
-    "    return { incidents, history };",
-    "    profile.requests[profile.requests.length-1].finalizeMs=Date.now()-finalizeAt;\n    return { incidents, history };",
-)
-s = patch(
-    s,
-    "            accept(JSON.parse(pending));",
-    """            const timing=profile.requests[profile.requests.length-1];
-            let t=Date.now();const item=JSON.parse(pending);timing.recordJsonMs+=Date.now()-t;
-            t=Date.now();accept(item);timing.foldMs+=Date.now()-t;""",
+    "      accept(JSON.parse(pending) as T);",
+    """      const timing=profile.requests[profile.requests.length-1];
+      let t=Date.now();const item=JSON.parse(pending) as T;timing.recordJsonMs+=Date.now()-t;
+      t=Date.now();accept(item);timing.foldMs+=Date.now()-t;""",
 )
 p.write_text(s)
 settings = req("/apps/settings?app_id=" + app)["values"]
@@ -151,39 +148,39 @@ s = 'import { profile } from "./profile.ts";\n' + p.read_text()
 s = patch(s, "    drawing = true;", "    drawing = true;\n    const drawAt=Date.now();")
 s = patch(
     s,
-    "        previous = next;",
-    """        previous = next;
-        if(profile.startedAt) {
-          profile.draws.push({atMs:Date.now()-profile.startedAt,ms:Date.now()-drawAt,refresh:!!checking,changed:changed.length});
+    "          previous = next;",
+    """          previous = next;
+          if(profile.startedAt) {
+            profile.draws.push({atMs:Date.now()-profile.startedAt,ms:Date.now()-drawAt,refresh:!!checking,changed:changedJson.length});
+            localStorage.setItem("profile",JSON.stringify(profile));
+          }""",
+)
+s = patch(
+    s,
+    "        const provider = state.provider;",
+    "        const provider = state.provider;\n        const jobAt=Date.now();\n        let dataAt=jobAt; let savedAt=jobAt;",
+)
+s = patch(
+    s,
+    "          const checkedAt = Date.now();",
+    "          dataAt=Date.now();\n          const checkedAt = Date.now();",
+)
+s = patch(
+    s, "          save(state);", "          savedAt=Date.now();\n          save(state);"
+)
+s = patch(
+    s,
+    '          report(provider.name + ": " + String(error));',
+    '          profile.errors.push(String(error));\n          report(provider.name + ": " + String(error));',
+)
+s = patch(
+    s,
+    "        state.due =",
+    """        if(profile.startedAt) {
+          profile.jobs.push({totalMs:Date.now()-jobAt,dataMs:dataAt-jobAt,applyMs:savedAt-dataAt,saveMs:Date.now()-savedAt,atMs:Date.now()-profile.startedAt});
           localStorage.setItem("profile",JSON.stringify(profile));
-        }""",
-)
-s = patch(
-    s,
-    "      const provider = state.provider;",
-    "      const provider = state.provider;\n      const jobAt=Date.now();\n      let dataAt=jobAt; let savedAt=jobAt;",
-)
-s = patch(
-    s,
-    "        const checkedAt = Date.now();",
-    "        dataAt=Date.now();\n        const checkedAt = Date.now();",
-)
-s = patch(
-    s, "        save(state);", "        savedAt=Date.now();\n        save(state);"
-)
-s = patch(
-    s,
-    '        report(provider.name + ": " + String(error));',
-    '        profile.errors.push(String(error));\n        report(provider.name + ": " + String(error));',
-)
-s = patch(
-    s,
-    "      if (live) state.due =",
-    """      if(profile.startedAt) {
-        profile.jobs.push({live:!!live,totalMs:Date.now()-jobAt,dataMs:dataAt-jobAt,applyMs:savedAt-dataAt,saveMs:Date.now()-savedAt,atMs:Date.now()-profile.startedAt});
-        localStorage.setItem("profile",JSON.stringify(profile));
-      }
-      if (live) state.due =""",
+        }
+        state.due =""",
 )
 s = patch(
     s,
@@ -195,15 +192,15 @@ s = patch(
 )
 s = patch(
     s,
-    '    showName = settings.provider_display === "name";',
+    "    debug = settings.debug === true;",
     "    settings="
     + json.dumps(settings)
-    + ';\n    showName = settings.provider_display === "name";',
+    + " as RefreshSettings;\n    debug = settings.debug === true;",
 )
 s = patch(
     s,
     "    details = demo;",
-    """    states.forEach(s=>{s.due=Date.now()+3600000;s.historyDue=Date.now()+3600000;});
+    """    states.forEach(s=>{s.due=Date.now()+3600000;});
     selected=states.findIndex(s=>s.provider.id==="jira");
     details = true;""",
 )
@@ -226,18 +223,15 @@ try:
         staged = req("/apps/stage", (work / f"dist/{probe}.tgz").read_bytes())
     req("/apps/install?install_key=" + str(staged["install_key"]), b"")
     installed = True
+    # ETags live only in memory, so a copied store never sends a validator on the first check.
     probe_saved = json.loads(json.dumps(saved))
-    if args.etag:
-        history = json.loads(probe_saved["data"]["jira-history-v1"])
-        history.pop("etag", None)
-        probe_saved["data"]["jira-history-v1"] = json.dumps(history)
     req(
         "/storage/write?path=/ext/apps_data/jsrunner/" + probe + ".localstorage.json",
         json.dumps(probe_saved).encode(),
     )
     results = []
-    for run in range(3 if args.etag else 1):
-        if run < 2:
+    for run in range(2 if args.etag else 1):
+        if run == 0:
             req("/apps/launch?app_id=" + probe, b"")
             time.sleep(3)
         with socket.create_connection((args.host, 23), timeout=3) as connection:
@@ -259,7 +253,7 @@ try:
                 ),
                 flush=True,
             )
-            if len(result.get("jobs", [])) >= 2 and any(
+            if result.get("jobs") and any(
                 not d["refresh"] for d in result["draws"]
             ):
                 break
@@ -268,18 +262,16 @@ try:
         assert not result["errors"], result["errors"]
         assert req("/status/system")["boot_time"] == boot, "Device restarted"
         result.update(boot_time=boot, rebooted=False, heapKiB=128)
-        result["history"] = json.loads(data["jira-history-v1"])
+        result["status"] = json.loads(data["jira-status-v1"])
+        assert set(result["status"]) <= {"current", "cfg"}, "Saved status holds only the documented fields"
         results.append(result)
         if args.etag:
             request = result["requests"][-1]
-            assert request["status"] == (200 if run == 0 else 304), request
             assert request["conditional"] == (run > 0), request
-            assert result["history"].get("etag"), "Validator was not saved"
             if run > 0:
-                assert result["history"]["days"] == results[0]["history"]["days"]
-                assert result["history"]["historyAt"] > results[0]["history"]["historyAt"]
-            if run == 0:
-                stop()
+                # 304 when Jira honours the validator; a 200 still refreshes the status.
+                assert request["status"] in (200, 304), request
+                assert result["status"]["current"]["checkedAt"] > results[0]["status"]["current"]["checkedAt"]
     output = "jira-etag-refresh-profile.json" if args.etag else "jira-optimized-refresh-profile.json"
     path = root / ".agents/screenshots" / output
     path.parent.mkdir(parents=True, exist_ok=True)

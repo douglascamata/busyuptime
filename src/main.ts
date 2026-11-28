@@ -1,14 +1,13 @@
 import { id as APP } from "./appmeta/manifest.json";
 import { providers, normalize, type LiveResult, type Provider } from "./providers.ts";
-import { ALL_UP, ISSUES, CHECKING, DAY_MS, utcDay, applySummary, touchCurrent, mergeHistory, summaryLabel, staleAt, isStale, encodeDays, decodeDays, type Current, type History } from "./status.ts";
+import { ALL_UP, ISSUES, CHECKING, applySummary, summaryLabel, staleAt, isStale, type Current } from "./status.ts";
 import { screenElements } from "./screens.ts";
 import { abortActiveStream, json, setDrawWait } from "./transport.ts";
 import { refreshInterval, type ProviderSettings, type RefreshSettings } from "./refresh.ts";
 
 interface State {
-  provider: Provider; key: string; current: Current | null; history: History | null;
-  fails: number; due: number; historyAt: number; historyDue: number;
-  liveMs: number; historyMs: number; liveEtag?: string; options?: ProviderSettings; cfg?: string;
+  provider: Provider; key: string; current: Current | null;
+  fails: number; due: number; liveMs: number; liveEtag?: string; options?: ProviderSettings; cfg?: string;
 }
 const report = (error: unknown) => console.error(`${APP}: ${String(error)}`);
 
@@ -27,7 +26,6 @@ function main(): void {
   let freshnessTimer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let checking: State | undefined;
-  let checkingLive = false;
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   let drawing = false;
   let drawDone: Promise<void> | undefined;
@@ -68,11 +66,11 @@ function main(): void {
     return state?.current && (demo || status === ALL_UP || status === ISSUES) ? state.current.affected.length : 0;
   }
 
-  /** Schedule one wakeup for the next visual change: card minute flip, stale transition, or UTC midnight. */
+  /** Schedule one wakeup for the next visual change: a card's minute flip or a stale transition. */
   function scheduleFreshness(now: number): void {
     if (freshnessTimer !== undefined) { clearTimeout(freshnessTimer); freshnessTimer = undefined; }
     if (stopped || !states.length || demo) return;
-    let nextAt = (utcDay(now) + 1) * DAY_MS;
+    let nextAt = Infinity;
     for (let i = 0; i < states.length; i++) {
       const s = states[i];
       if (s.current) {
@@ -90,7 +88,8 @@ function main(): void {
         if (flipAt < nextAt) nextAt = Math.max(now + 1000, flipAt);
       }
     }
-    freshnessTimer = setTimeout(() => { void draw(); }, Math.max(1000, nextAt - now));
+    // Each callback forgets its own handle first: clearing a fired timer logs a firmware error.
+    if (nextAt !== Infinity) freshnessTimer = setTimeout(() => { freshnessTimer = undefined; void draw(); }, Math.max(1000, nextAt - now));
   }
 
   async function draw(): Promise<void> {
@@ -124,10 +123,10 @@ function main(): void {
           if (!count) { cardIndex = 0; browsing = false; }
           else cardIndex = ((cardIndex % count) + count) % count;
           const refreshing = !demo && (details
-            ? !!state && (state === checking || !state.due || !state.fails && !state.historyDue)
-            : (!!checking && checkingLive) || states.some(s => !s.due));
+            ? !!state && (state === checking || !state.due)
+            : !!checking || states.some(s => !s.due));
           const elements = screenElements(
-            state?.provider, state?.current ?? null, state?.history ?? null, details, stateLabel, now,
+            state?.provider, state?.current ?? null, details, stateLabel, now,
             demo, cardIndex, browsing, states.length, showName,
             refreshing,
             page,
@@ -163,105 +162,55 @@ function main(): void {
       if (cardTimer !== undefined) { clearTimeout(cardTimer); cardTimer = undefined; }
       const now = Date.now();
       if (!stopped && (details ? !browsing && cardCountAt() > 1 : attentionAt().length > 1)) {
-        cardTimer = setTimeout(() => { if (details) cardIndex++; else summaryIndex++; void draw(); }, 4000);
+        cardTimer = setTimeout(() => { cardTimer = undefined; if (details) cardIndex++; else summaryIndex++; void draw(); }, 4000);
       }
       scheduleFreshness(now);
     }
   }
 
   function save(state: State): void {
-    const history = state.history;
-    localStorage.setItem(state.key, JSON.stringify({
-      ...(history ? { firstDay: history.firstDay, days: encodeDays(history.days), ...(history.etag ? { etag: history.etag } : {}) } : {}),
-      current: state.current,
-      historyAt: state.historyAt,
-      ...(state.cfg ? { cfg: state.cfg } : {}),
-    }));
+    localStorage.setItem(state.key, JSON.stringify({ current: state.current, ...(state.cfg ? { cfg: state.cfg } : {}) }));
   }
 
-  /** One worker. Navigation only reads state; current status always precedes history. */
+  /** One worker. Navigation only reads state. */
   async function poll(force = false): Promise<void> {
     if (demo || stopped) return;
-    if (force) (details ? [states[selected]] : states).forEach(state => {
-      if (state === checking) {
-        if (details && checkingLive && state.provider.history) state.historyDue = 0;
-        return;
-      }
-      state.due = 0;
-      if (details && state.provider.history) state.historyDue = 0;
-    });
+    if (force) (details ? [states[selected]] : states).forEach(state => { if (state !== checking) state.due = 0; });
     if (checking) { void draw(); return; }
     if (pollTimer !== undefined) { clearTimeout(pollTimer); pollTimer = undefined; }
-    let unsaved: State | undefined;
     try {
       while (!stopped) {
         const now = Date.now();
-        const live = details && states[selected].due <= now ? states[selected] : states.find(s => s.due <= now);
-        const state = live
-          ?? (details && !states[selected].fails && states[selected].historyDue <= now ? states[selected] : undefined)
-          ?? states.find(s => !s.fails && s.historyDue <= now);
+        const state = details && states[selected].due <= now ? states[selected] : states.find(s => s.due <= now);
         if (!state) break;
-        if (unsaved && unsaved !== state) { save(unsaved); unsaved = undefined; }
         checking = state;
-        checkingLive = !!live;
         void draw();
         const provider = state.provider;
-        if (!live) state.historyDue = now + state.historyMs;
         try {
-          let data: LiveResult;
-          if (live) {
-            const sendEtag = state.current && (provider.history || !state.current.affected.length)
-              ? (state.liveEtag ?? (!provider.history ? state.history?.etag : undefined))
-              : undefined;
-            data = await provider.read(provider.base, now, () => stopped, sendEtag, state.history, state.options);
-          } else {
-            data = { history: await provider.history!(provider.base, now, () => stopped, state.history, state.options) };
-          }
+          const data: LiveResult = await provider.read(provider.base, now, () => stopped, state.current ? state.liveEtag : undefined, state.options);
           if (stopped) break;
           const checkedAt = Date.now();
-          if (live) {
-            if (data.unchanged && state.current) {
-              Object.assign(state, touchCurrent(state.current, state.history, checkedAt));
-            } else {
-              Object.assign(state, applySummary(normalize(provider, data.summary!), state.history, checkedAt));
-            }
-            state.fails = 0;
-            state.liveEtag = data.etag;
-          }
-          if (data.history) {
-            state.history = mergeHistory(state.history, data.history, checkedAt);
-            state.historyAt = checkedAt;
-          }
-          // Coalesce back-to-back live + history saves for the same provider into one flash write.
-          const deferForHistory = live && !state.fails && !!provider.history && state.historyDue <= checkedAt && !states.some(s => s !== state && s.due <= checkedAt);
-          if (deferForHistory) {
-            unsaved = state;
-          } else {
-            save(state);
-            if (unsaved === state) unsaved = undefined;
-          }
+          state.current = data.unchanged && state.current
+            ? { ...state.current, checkedAt }
+            : applySummary(normalize(provider, data.summary!), checkedAt);
+          state.fails = 0;
+          state.liveEtag = data.etag;
+          save(state);
         } catch (error) {
           if (stopped) break;
-          if (live) state.fails++;
-          if (unsaved === state) { save(state); unsaved = undefined; }
+          state.fails++;
           report(provider.name + ": " + String(error));
         }
-        if (live) state.due = Date.now() + (state.fails ? Math.min(30_000 * 2 ** (state.fails - 1), 30 * 60_000) : state.liveMs);
+        state.due = Date.now() + (state.fails ? Math.min(30_000 * 2 ** (state.fails - 1), 30 * 60_000) : state.liveMs);
       }
     } finally {
-      if (unsaved) { save(unsaved); unsaved = undefined; }
       checking = undefined;
-      checkingLive = false;
     }
     void draw();
     if (!stopped) {
       let next = Infinity;
-      for (let i = 0; i < states.length; i++) {
-        const s = states[i];
-        const due = Math.min(s.due, s.fails ? Infinity : s.historyDue);
-        if (due < next) next = due;
-      }
-      pollTimer = setTimeout(() => { void poll().catch(report); }, Math.max(0, next - Date.now()));
+      for (let i = 0; i < states.length; i++) if (states[i].due < next) next = states[i].due;
+      pollTimer = setTimeout(() => { pollTimer = undefined; void poll().catch(report); }, Math.max(0, next - Date.now()));
     }
   }
 
@@ -333,30 +282,24 @@ function main(): void {
     }
     const loadNow = Date.now();
     const loadState = (provider: Provider): State => {
-      const key = (provider.id === "github" ? "" : provider.id + "-") + "history-v1";
+      const key = provider.id + "-status-v1";
       const options = settings.providers?.[provider.id];
       const cfg = provider.id === "aws" && options?.ignore_middle_east !== false ? "no-me" : undefined;
-      let raw: (Omit<History, "days"> & { days?: unknown; current?: Current; historyAt?: number; cfg?: string }) | null = null;
+      let raw: { current?: Current; cfg?: string } | null = null;
       try { raw = JSON.parse(localStorage.getItem(key) ?? "null"); }
       catch (error) { report(error); }
+      // A changed AWS filter makes the saved status stale; check again instead of showing it.
       if (raw && raw.cfg !== cfg) raw = null;
       const current = raw?.current ?? null;
-      const historyAt = raw?.historyAt ?? 0;
-      const history: History | null = raw && typeof raw.firstDay === "number"
-        ? { firstDay: raw.firstDay, days: decodeDays(raw.days), etag: raw.etag }
-        : null;
-      const liveMs = refreshInterval(settings, provider.id, "live");
-      const historyMs = refreshInterval(settings, provider.id, "history");
-      return { provider, key, current, history, historyAt, fails: 0,
-        liveMs, historyMs, options, cfg,
-        due: current ? Math.min(current.checkedAt + liveMs, loadNow + liveMs) : 0,
-        historyDue: provider.history ? Math.min(historyAt + historyMs, loadNow + historyMs) : Infinity };
+      const liveMs = refreshInterval(settings, provider.id);
+      return { provider, key, current, fails: 0, liveMs, options, cfg,
+        due: current ? Math.min(current.checkedAt + liveMs, loadNow + liveMs) : 0 };
     };
     if (sample) {
       try {
         const provider = providers.find(p => p.id === sample!.provider)!;
         const state = loadState(provider);
-        state.current = applySummary(normalize(provider, sample.summary), state.history, sample.at, true).current;
+        state.current = applySummary(normalize(provider, sample.summary), sample.at, true);
         states = [state];
         demo = true;
       } catch (error) { report(error); }

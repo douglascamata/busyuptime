@@ -43,7 +43,7 @@ What it can and cannot do (checked at revision `46648bc`):
 
 ## 2. Draw each option
 
-Open `http://127.0.0.1:18080/` in a preview tab you own. From that page, `POST /api/display/draw` with `{"application_name":"io.github.douglascamata.uptime","priority":50,"elements":[…]}`, building elements the way `src/screens.ts` does: the same fonts, colours (`#RRGGBBAA`), positions and image paths. Keep the 18-slot limits from `AGENTS.md` in mind, so the proposal can actually ship. Clear between options with `DELETE /api/display/draw?application_name=io.github.douglascamata.uptime`.
+Open `http://127.0.0.1:18080/` in a preview tab you own. From that page, `POST /api/display/draw` with `{"application_name":"io.github.douglascamata.uptime","priority":50,"elements":[…]}`, building elements the way `src/screens.ts` does: the same fonts, colours (`#RRGGBBAA`), positions and image paths. Keep the slot limits (`SLOT_COUNT` in `src/screens.ts`) in mind, so the proposal can actually ship. Clear between options with `DELETE /api/display/draw?application_name=io.github.douglascamata.uptime`.
 
 Design every option to the [BUSY Bar JavaScript app design guidelines](https://github.com/busy-app/busybar-firmware/blob/dev/applications_js/AGENTS.md#design-guidelines) unless the user says otherwise: for example, at most 2 lines of front text, `small` as the base font, a short unit on every number, status colour on one element only, and a centred content block with at least a 1 px margin. In the sheet, name any guideline an option departs from.
 

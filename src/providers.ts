@@ -1,15 +1,14 @@
-import { fetchSummary, fetchHistory } from "./statuspage.ts";
+import { fetchSummary } from "./statuspage.ts";
 import { fetchOpenAI } from "./openai.ts";
 import { fetchFutbol } from "./futbol.ts";
-import { fetchAWS, fetchAWSHistory } from "./aws.ts";
-import { fetchAzure, fetchAzureHistory } from "./azure.ts";
+import { fetchAWS } from "./aws.ts";
+import { fetchAzure } from "./azure.ts";
 import { fetchGCP } from "./gcp.ts";
-import { sanitizeName, type History, type Summary } from "./status.ts";
+import { sanitizeName, type Summary } from "./status.ts";
 import type { ProviderSettings } from "./refresh.ts";
 
 export interface LiveResult {
   summary?: Summary;
-  history?: History;
   etag?: string;
   unchanged?: boolean;
 }
@@ -17,8 +16,7 @@ export interface LiveResult {
 export interface Provider {
   id: string; name: string; base: string;
   unit?: string;
-  read: (base: string, now: number, stopped: () => boolean, etag?: string, cached?: History | null, options?: ProviderSettings) => Promise<LiveResult>;
-  history?: (base: string, now: number, stopped: () => boolean, cached?: History | null, options?: ProviderSettings) => Promise<History>;
+  read: (base: string, now: number, stopped: () => boolean, etag?: string, options?: ProviderSettings) => Promise<LiveResult>;
   aliases: Record<string, string>;
   fallback?: (title: string) => string;
 }
@@ -26,7 +24,7 @@ export interface Provider {
 export const providers: Provider[] = [
   {
     id: "github", name: "GitHub", base: "https://www.githubstatus.com", 
-    read: fetchSummary, history: fetchHistory,
+    read: fetchSummary,
     aliases: { "API Requests": "API", "Git Operations": "Git", "Pull Requests": "PRs" },
     fallback: title => title.includes("Copilot") ? "Copilot" : "GitHub",
   },
@@ -37,7 +35,7 @@ export const providers: Provider[] = [
   },
   {
     id: "anthropic", name: "Anthropic", base: "https://status.claude.com", 
-    read: fetchSummary, history: fetchHistory,
+    read: fetchSummary,
     aliases: { "claude.ai": "Claude", "Claude Console (platform.claude.com)": "Console", "Claude API (api.anthropic.com)": "API", "Claude Code": "Code", "Claude Cowork": "Cowork", "Claude for Government": "Gov" },
   },
   {
@@ -46,12 +44,12 @@ export const providers: Provider[] = [
   },
   {
     id: "jira", name: "Jira", base: "https://jira-software.status.atlassian.com",
-    read: fetchSummary, history: fetchHistory,
+    read: fetchSummary,
     aliases: { "Viewing content": "Content", "Create and edit": "Editing", "Authentication and User Management": "Access", "Automation for Jira": "Automate", "Purchasing & Licensing": "Licenses", "Notifications": "Alerts", "Administration": "Admin", "Marketplace": "Apps" },
   },
   {
     id: "aws", name: "AWS", base: "https://health.aws.amazon.com",
-    read: fetchAWS, history: fetchAWSHistory,
+    read: fetchAWS,
     aliases: {
       "Multiple services": "Multi", "Amazon EC2": "EC2", "Amazon S3": "S3",
       "Amazon API Gateway": "API GW", "AWS Lambda": "Lambda", "Amazon RDS": "RDS",
@@ -63,7 +61,7 @@ export const providers: Provider[] = [
   },
   {
     id: "azure", name: "Azure", base: "https://azure.status.microsoft",
-    read: fetchAzure, history: fetchAzureHistory,
+    read: fetchAzure,
     aliases: {
       "Virtual Machines": "VMs", "Azure Kubernetes Service": "AKS", "Azure Functions": "Functions",
       "Azure App Service": "App Svc", "Azure SQL Database": "Azure SQL", "Azure Cosmos DB": "Cosmos DB",

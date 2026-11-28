@@ -54,19 +54,19 @@ with tempfile.TemporaryDirectory(prefix='uptime-profile-', dir=temp_base) as fol
   const startedAt = Date.now();
   let inputAt = 0;
   const measurements = {firstFrameMs: 0, inputMs: [] as number[], renderMs: [] as number[], displayMs: [] as number[]};''')
-    code = replace(code, '        const now = Date.now();', '        const renderAt = Date.now();\n        const now = Date.now();')
-    code = replace(code, '        if (changed.length) {', '        const builtAt = Date.now();\n        if (changed.length) {')
-    code = replace(code, '        previous = next;', '''        previous = next;
-        if (!measurements.firstFrameMs) measurements.firstFrameMs = Date.now() - startedAt;
-        if (inputAt && changed.length) {
-          if (measurements.inputMs.length < 20) {
-            measurements.inputMs.push(Date.now() - inputAt);
-            measurements.renderMs.push(builtAt - renderAt);
-            measurements.displayMs.push(Date.now() - builtAt);
+    code = replace(code, '          const now = Date.now();', '          const renderAt = Date.now();\n          const now = Date.now();')
+    code = replace(code, '          if (changedJson.length) {', '          const builtAt = Date.now();\n          if (changedJson.length) {')
+    code = replace(code, '          previous = next;', '''          previous = next;
+          if (!measurements.firstFrameMs) measurements.firstFrameMs = Date.now() - startedAt;
+          if (inputAt && changedJson.length) {
+            if (measurements.inputMs.length < 20) {
+              measurements.inputMs.push(Date.now() - inputAt);
+              measurements.renderMs.push(builtAt - renderAt);
+              measurements.displayMs.push(Date.now() - builtAt);
+            }
+            inputAt = 0;
           }
-          inputAt = 0;
-        }
-        localStorage.setItem("profile", JSON.stringify(measurements));''')
+          localStorage.setItem("profile", JSON.stringify(measurements));''')
     code = replace(code, '    if (event.key === "encoder") {', '''    if (event.key === "encoder" || event.action === "short") inputAt = Date.now();
     if (event.key === "encoder") {''')
     main.write_text(code)
@@ -75,7 +75,7 @@ with tempfile.TemporaryDirectory(prefix='uptime-profile-', dir=temp_base) as fol
     stop()
     saved = request(storage(app))
     # The probe owns a different storage file. Production cache is never changed.
-    seed = {'format_version':1, 'data':{} if args.cold else {k:v for k,v in saved['data'].items() if k.endswith('history-v1')}}
+    seed = {'format_version':1, 'data':{} if args.cold else {k:v for k,v in saved['data'].items() if k.endswith('-status-v1')}}
     try:
         staged = request('/apps/stage', (folder / f'dist/{probe}.tgz').read_bytes())
         request('/apps/install?install_key=' + str(staged['install_key']), b'')

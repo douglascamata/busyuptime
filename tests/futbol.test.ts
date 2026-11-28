@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fetchFutbol } from '../src/futbol.ts';
 import { providers, normalize } from '../src/providers.ts';
-import { applySummary, dailyDots } from '../src/status.ts';
-import { screenElements } from '../src/screens.ts';
+import { applySummary } from '../src/status.ts';
+import { screenElements, smallWidth } from '../src/screens.ts';
 import { IncompleteResponse } from '../src/transport.ts';
 
 const now = Date.parse('2026-11-04T22:00:00Z');
@@ -28,78 +28,53 @@ test('football reads the real all-operator list at every chunk boundary, without
         return response(captured, size);
       };
       const result = await provider.read(provider.base, now, () => false);
-      const {current, history} = applySummary(normalize(provider, result.summary!), null, now);
+      const current = applySummary(normalize(provider, result.summary!), now);
       assert.equal(current.level, 2);assert.equal(current.incidents, 1);
       assert.deepEqual(current.affected, [], 'The feed has no incident times');
-      assert.deepEqual(dailyDots(history, now), [...Array(38).fill(-1), 2]);
-      const frame = screenElements(provider, current, history, false, 'ISSUES', now);
+      const frame = screenElements(provider, current, false, 'ISSUES', now);
       assert.ok(frame.some(e => e.type === 'text' && e.text === '1 IP'));
       assert.ok(frame.some(e => e.type === 'image' && e.path === 'images/futbol.png'));
     }
   } finally { globalThis.fetch = original; }
 });
 
-test('empty list clears current status, preserves observed blocked days, and leaves gaps unknown', async () => {
+test('an empty list clears the current status', async () => {
   const original = globalThis.fetch;
   try {
     globalThis.fetch = async () => response(captured);
-    const blocked = applySummary((await fetchFutbol('x', now, () => false)).summary!, null, now);
+    assert.equal(applySummary((await fetchFutbol('x', now, () => false)).summary!, now).level, 2);
     globalThis.fetch = async () => response('');
     const clear = (await fetchFutbol('x', now, () => false)).summary!;
     assert.equal(clear.count, 0);assert.equal(clear.status.indicator, 'none');
-    const recovered = applySummary(clear, blocked.history, now);
-    assert.equal(recovered.current.level, 0);assert.equal(recovered.current.incidents, 0);
-    assert.equal(dailyDots(recovered.history, now).at(-1), 2);
-    const later = now + 3 * 86400000;
-    assert.deepEqual(dailyDots(applySummary(clear, recovered.history, later).history, later).slice(-4), [2,-1,-1,0]);
+    const recovered = applySummary(clear, now);
+    assert.equal(recovered.level, 0);assert.equal(recovered.incidents, 0);
   } finally { globalThis.fetch = original; }
 });
 
-test('football history shows the live IP count with its alert, but never presents stale counts as current', () => {
+test('football detail shows the compact live IP count without incident cards, dimmed when old', () => {
   const provider = providers.find(p => p.id === 'futbol')!;
-  for (const [count, left] of [[1, 14], [2, 12], [5000, 6], [10000, 4], [9999999, 0]]) {
-    const {current, history} = applySummary({count, status:{indicator:'major'}, incidents:[]}, null, now);
-    const frame = screenElements(provider, current, history, true, 'ISSUES', now);
-    assert.ok(frame.some(e => e.display === 'front' && e.type === 'text' && e.text === '!' && e.font === 'tiny' && e.color === '#FF4040FF' && e.x === left && e.y === 1));
-    assert.ok(frame.some(e => e.display === 'front' && e.type === 'text' && e.text === `${count} IP${count === 1 ? '' : 's'}` && e.color === '#D6DEE4FF' && e.x === left + 5 && e.y === 1 && !e.align));
-    assert.ok(!frame.some(e => e.display === 'front' && e.type === 'image' && e.path.startsWith('images/alert-')));
-    // Old counts stay visible, dimmed to 50%.
-    const stale = screenElements(provider, current, history, true, 'ISSUES', now, false, 0, false, 1, false, false, '', false, true);
-    assert.ok(stale.some(e => e.display === 'front' && e.type === 'text' && e.text.includes('IP') && e.color === '#6B6F72FF'));
-    assert.ok(stale.some(e => e.display === 'front' && e.type === 'xpmbitmap' && e.opacity === 50));
-  }
-  const {current, history} = applySummary({count:0, status:{indicator:'none'}, incidents:[]}, null, now);
-  assert.ok(screenElements(provider, current, history, true, 'ALL UP', now).some(e => e.type === 'text' && e.text === 'ALL UP'));
-});
-
-test('large IP counts use a separate unit line above history without becoming incident cards', () => {
-  const provider = providers.find(p => p.id === 'futbol')!;
-  for (const count of [10000000, 81290312]) {
-    const {current, history} = applySummary({count, status:{indicator:'major'}, incidents:[]}, null, now);
-    const frame = screenElements(provider, current, history, true, 'ISSUES', now);
-    const front = frame.filter(e => e.display === 'front');
-    assert.ok(front.some(e => e.type === 'text' && e.text === '!' && e.color === '#FF4040FF' && e.x === 6 && e.y === 1));
-    assert.ok(front.some(e => e.type === 'text' && e.text === String(count) && e.color === '#D6DEE4FF' && e.x === 11 && e.y === 1 && !e.align));
-    assert.ok(front.some(e => e.type === 'text' && e.text === 'IPs' && e.x === 24 && e.y === 7 && e.align === 'top_mid'));
-    assert.ok(front.some(e => e.type === 'xpmbitmap' && e.y === 12));
-    assert.ok(!front.some(e => e.type === 'image' && e.path.startsWith('images/alert-')));
+  for (const [count, shown] of [[1, '1 IP'], [2, '2 IPs'], [5000, '5000 IPs'], [10000, '10k IPs'], [9999999, '10.0M IPs'], [81290312, '81.3M IPs']] as const) {
+    const current = applySummary({count, status:{indicator:'major'}, incidents:[]}, now);
     assert.deepEqual(current.affected, []);
+    const frame = screenElements(provider, current, true, 'ISSUES', now);
+    const front = frame.filter(e => e.display === 'front');
+    // One small line: the red alert icon, 3 px gap, then the count, centred together left of the panel.
+    const text = front.find(e => e.type === 'text' && e.text === shown)!;
+    const icon = front.find(e => e.type === 'image' && e.path === 'images/alert-FF4040-1.png')!;
+    assert.ok(text?.type === 'text' && icon?.type === 'image', shown);
+    assert.deepEqual([text.font, text.color, text.y, icon.y, icon.x], ['small', '#D6DEE4FF', 3, 4, text.x! - 10]);
+    assert.ok(Math.abs(icon.x! - (48 - text.x! - smallWidth(shown))) <= 1, 'The icon and count are centred in the left 48 px');
+    assert.ok(front.some(e => e.type === 'image' && e.path === 'images/futbol.png'));
+    assert.ok(!front.some(e => e.type === 'xpmbitmap' && e.data !== '! XPM2\n1 1 1 1\n. c None\n.'), 'No strip or scrollbar');
+    // The rear has room for the full count.
+    assert.ok(frame.some(e => e.display === 'back' && e.type === 'text' && e.text === `${count} IP${count === 1 ? '' : 's'}`));
+    // Old counts stay visible, dimmed to 50%.
+    const stale = screenElements(provider, current, true, 'ISSUES', now, false, 0, false, 1, false, false, '', false, true);
+    assert.ok(stale.some(e => e.display === 'front' && e.type === 'text' && e.text === shown && e.color === '#6B6F72FF'));
+    assert.ok(stale.some(e => e.display === 'front' && e.type === 'image' && e.path === 'images/futbol.png' && e.opacity === 50));
   }
-});
-
-test('sparse Futbol history is centered across the full left panel for odd and even day counts', () => {
-  const provider = providers.find(p => p.id === 'futbol')!;
-  const {current, history} = applySummary({count:1, status:{indicator:'major'}, incidents:[]}, null, now);
-  for (const known of [1, 2, 3, 38, 39]) {
-    history.days = [...Array(39-known).fill(-1), ...Array(known).fill(2)];
-    const frame = screenElements(provider, current, history, true, 'ISSUES', now);
-    const chart = frame.find(e => e.type === 'xpmbitmap' && e.display === 'front')!;
-    const panel = frame.find(e => e.type === 'rectangle' && e.display === 'front' && e.width === 24)!;
-    assert.ok(chart.type === 'xpmbitmap');
-    const width = Number(chart.data.split('\n')[1].split(' ')[0]);
-    assert.equal(width, known);
-    assert.ok(Math.abs(chart.x!-(panel.x!-chart.x!-width))<=1, 'History must have balanced margins within the left 48 pixels');
-  }
+  const current = applySummary({count:0, status:{indicator:'none'}, incidents:[]}, now);
+  assert.ok(screenElements(provider, current, true, 'ALL UP', now).some(e => e.type === 'text' && e.text === 'ALL UP'));
 });
 
 test('line counting uses bytes across CRLF boundaries, skips whitespace, and keeps the final unterminated line', async () => {

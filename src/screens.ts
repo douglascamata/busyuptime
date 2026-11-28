@@ -2,12 +2,11 @@ import type { DisplayElements } from "@busy-app/busy-lib";
 // IDs belong to the final slots, not the intermediate drawing elements.
 type Unslotted<T> = T extends unknown ? Omit<T, "id"> : never;
 type Element = Unslotted<DisplayElements["elements"][number]>;
-import { ALL_UP, ISSUES, CHECKING, HISTORY_DAYS, utcDay, incidentCard, type Current, type History } from "./status.ts";
+import { ALL_UP, ISSUES, CHECKING, incidentCard, type Current } from "./status.ts";
 
 import type { Provider } from "./providers.ts";
 type DisplayProvider = Pick<Provider, "id" | "name" | "unit">;
 import motion from "./name_motion.json" with { type: "json" };
-import unitWidths from "./unit_widths.json" with { type: "json" };
 
 const WHITE = "#D6DEE4FF";
 const BLUE = "#409CFFFF";
@@ -27,13 +26,9 @@ const SUMMARY_X = 20;
 const PAGE_RIGHT = 66;
 const MARKER_X = 68;
 const MARKER_Y = 1;
-// Firmware `small` font advances for every character a provider name, description, or page
-// can use. A test checks that all names, words, and units are covered.
-export const SMALL_ADVANCE: Record<string, number> = {
-  " ": 2, "+": 4, ".": 2, "/": 3, "0": 4, "1": 3, "2": 4, "3": 4, "4": 4, "5": 4, "6": 4, "7": 4, "8": 4, "9": 4,
-  A: 5, C: 5, F: 5, G: 5, H: 5, I: 2, J: 4, M: 6, O: 5, P: 5, S: 5, W: 6,
-  a: 4, b: 4, c: 4, e: 4, h: 4, i: 2, j: 3, k: 4, l: 2, m: 6, n: 4, o: 4, p: 4, r: 3, s: 4, t: 3, u: 4, z: 4,
-};
+// Firmware `small` font (busy_regular_5px) advances for printable ASCII, from code 32 (space) to 126 (~).
+// Names are sanitized to printable ASCII before they reach the screens.
+const SMALL_ADVANCES = "22464552334423234344444444234444555555555245465555554546444333445444443442342644443434464444245";
 // Smallest gap between the name and the page.
 const PAGE_GAP = 3;
 // Old data dims everything on the front except the page, to this brightness in percent.
@@ -41,8 +36,16 @@ export const STALE_DIM = 50;
 
 export function smallWidth(value: string): number {
   let width = 0;
-  for (let i = 0; i < value.length; i++) width += SMALL_ADVANCE[value[i]] ?? 6;
+  for (let i = 0; i < value.length; i++) width += Number(SMALL_ADVANCES[value.charCodeAt(i) - 32] ?? 6);
   return width;
+}
+
+/** Cuts a name to `room` pixels in the `small` font, ending in "." when it is shortened. */
+export function fitSmall(value: string, room: number): string {
+  if (smallWidth(value) <= room) return value;
+  let cut = value;
+  while (cut.length > 1 && smallWidth(cut.trimEnd() + ".") > room) cut = cut.slice(0, -1);
+  return cut.trimEnd() + ".";
 }
 
 /** Short summary counts: issues cap at 99+, other units shorten to 12k or 1.2M. */
@@ -63,7 +66,7 @@ function issueDescription(provider: DisplayProvider, current: Current): string {
 
 /**
  * Old data: text keeps its colour at STALE_DIM brightness (on the black LED background this
- * equals opacity, and needs no alpha support for text); images, animations, and bitmaps use opacity.
+ * equals opacity, and needs no alpha support for text); images, animations, and the scrollbar use opacity.
  */
 function dimmed(el: Element): Element {
   if (el.type === "text") {
@@ -75,9 +78,6 @@ function dimmed(el: Element): Element {
   if (el.type === "image" || el.type === "animation" || el.type === "xpmbitmap") return { ...el, opacity: STALE_DIM };
   return el;
 }
-const LEVEL_CHARS = "abc";
-const FRONT_COLORS = "a c #20B86A\nb c #FFB000\nc c #FF4040\nA c #9AFFD5\nB c #FFFF80\nC c #FFB3B3";
-const REAR_COLORS = "a c #808080\nb c #C0C0C0\nc c #FFFFFF";
 // Card scrollbar, drawn like the firmware menu scrollbar (gui/modules/private/menu_base.c):
 // 1 px wide, a white thumb, and a track of white at 20% opacity.
 const BAR_COLORS = "g c #333333\nw c #FFFFFF";
@@ -87,100 +87,30 @@ const BAR_TOP = 1;
 const TRACK_ROWS = 14;
 // The firmware's minimum thumb length.
 const THUMB_MIN = 3;
-// Bitmap columns run from the scrollbar to the chart's right end at x=42.
-const BAR_WIDTH = 24 + Math.floor(HISTORY_DAYS / 2) - BAR_X;
+// Detail text centres in the 48 px left of the provider panel and keeps clear of the scrollbar.
+const DETAIL_CENTER = 24;
+const DETAIL_ROOM = 42;
+// Status icons are 7×7; a 3 px gap separates the icon from its label.
+const ICON_SIZE = 7;
+const ICON_GAP = 3;
 
 /** Which card is shown out of how many, and whether the user is browsing manually. */
 export interface CardPosition { index: number; count: number; browsing: boolean }
 
-interface ChartCache { row: string; x: number; y: number; bar: string; el: Element }
-const chartCache: [ChartCache | null, ChartCache | null] = [null, null];
-
-/** Trim leading/trailing unobserved days while preserving interior gaps as transparent '.'. */
-function historyRow(history: History | null, now: number): string {
-  const src = history?.days;
-  if (!src) return ".";
-  const offset = utcDay(now) - HISTORY_DAYS + 1 - history.firstDay;
-  let first = -1;
-  let last = -1;
-  for (let i = 0; i < HISTORY_DAYS; i++) {
-    const idx = offset + i;
-    if (idx >= 0 && idx < src.length && src[idx] >= 0 && src[idx] <= 2) {
-      if (first === -1) first = i;
-      last = i;
-    }
-  }
-  if (first === -1) return ".";
-  let row = "";
-  for (let i = first; i <= last; i++) {
-    const idx = offset + i;
-    const level = idx >= 0 && idx < src.length ? src[idx] : -1;
-    row += level >= 0 && level <= 2 ? LEVEL_CHARS[level] : ".";
-  }
-  return row;
-}
-
 /**
- * Scrollbar column from row BAR_TOP down. Like the firmware menu, the thumb is
+ * Scrollbar from row BAR_TOP down. Like the firmware menu, the thumb is
  * max(track / count, 3) rows and sits at round((track - thumb) * index / (count - 1)),
  * so the first card is at the top and the last at the bottom.
  * The track shows only while browsing, the way menus show their scrollbar while scrolling.
  */
-function barColumn(position: CardPosition): string {
+function scrollbar(position: CardPosition): Element {
   const { index, count, browsing } = position;
   const thumb = Math.max(Math.floor(TRACK_ROWS / count), THUMB_MIN);
   const span = count - 1;
   const top = Math.floor(((TRACK_ROWS - thumb) * index + Math.floor(span / 2)) / span);
-  let column = "";
-  for (let i = 0; i < TRACK_ROWS; i++) column += i >= top && i < top + thumb ? "w" : browsing ? "g" : ".";
-  return column;
-}
-
-/**
- * Front chart plus the card scrollbar at the left edge, in the single front bitmap slot.
- * Its transparent area leaves the card text visible; text draws above at a higher z-index.
- */
-function chartWithBar(row: string, y: number, bar: string): Element {
-  // Columns right of the scrollbar: the strip centered at x=24, padded to the bitmap width.
-  const pad = 24 - Math.ceil(row.length / 2) - BAR_X - 1;
-  const strip = (chars: string) => ".".repeat(pad) + chars + ".".repeat(BAR_WIDTH - 1 - pad - chars.length);
-  const glow = strip(row.toUpperCase());
-  const chartRows = [glow, strip(row), glow];
-  const blank = ".".repeat(BAR_WIDTH - 1);
-  const height = y + 3 - BAR_TOP;
-  let data = `! XPM2\n${BAR_WIDTH} ${height} 9 1\n. c None\n${FRONT_COLORS}\n${BAR_COLORS}`;
-  for (let i = 0; i < height; i++) data += "\n" + (bar[i] ?? ".") + (chartRows[BAR_TOP + i - y] ?? blank);
-  return { type: "xpmbitmap", x: BAR_X, y: BAR_TOP, data, z_index: 0 };
-}
-
-/** Center known daily columns around x; omit days without data. */
-function chart(row: string, x: number, y: number, scale: 1 | 2, position?: CardPosition): Element {
-  const slot = scale - 1;
-  const bar = position ? barColumn(position) : "";
-  const cached = chartCache[slot];
-  if (cached && cached.row === row && cached.x === x && cached.y === y && cached.bar === bar) return cached.el;
-  if (bar) {
-    const el = chartWithBar(row, y, bar);
-    chartCache[slot] = { row, x, y, bar, el };
-    return el;
-  }
-  const drawX = x - Math.ceil(row.length * scale / 2);
-  let data: string;
-  if (scale === 1) {
-    // Weather-demo glow: min(round(channel * 0.8) + 128, 255), precomputed.
-    const glow = row.toUpperCase();
-    data = `! XPM2\n${row.length} 3 7 1\n. c None\n${FRONT_COLORS}\n${glow}\n${row}\n${glow}`;
-  } else {
-    let wide = "";
-    for (let i = 0; i < row.length; i++) {
-      const ch = row[i];
-      wide += ch + ch;
-    }
-    data = `! XPM2\n${wide.length} 6 4 1\n. c None\n${REAR_COLORS}\n${wide}\n${wide}\n${wide}\n${wide}\n${wide}\n${wide}`;
-  }
-  const el: Element = { type: "xpmbitmap", x: drawX, y, data };
-  chartCache[slot] = { row, x, y, bar, el };
-  return el;
+  let data = `! XPM2\n1 ${TRACK_ROWS} 3 1\n. c None\n${BAR_COLORS}`;
+  for (let i = 0; i < TRACK_ROWS; i++) data += "\n" + (i >= top && i < top + thumb ? "w" : browsing ? "g" : ".");
+  return { type: "xpmbitmap", x: BAR_X, y: BAR_TOP, data };
 }
 
 function image(name: string, x: number, y: number): Element {
@@ -220,10 +150,14 @@ const TYPE_GROUP: Record<string, number> = {
   animation: 4,
 };
 
+// Slots per type, in TYPE_GROUP order. Front: card name, duration, DEMO; the panel and the debug
+// marker; the scrollbar; the logo and a status icon or dot; the provider name. The rear has no bitmap.
 const FRONT_COUNTS = [3, 2, 1, 2, 1];
-const BACK_COUNTS = [4, 1, 1, 2, 1];
+const BACK_COUNTS = [4, 1, 0, 2, 1];
+const FRONT_SLOTS = FRONT_COUNTS[0] + FRONT_COUNTS[1] + FRONT_COUNTS[2] + FRONT_COUNTS[3] + FRONT_COUNTS[4];
+export const SLOT_COUNT = FRONT_SLOTS + BACK_COUNTS[0] + BACK_COUNTS[1] + BACK_COUNTS[2] + BACK_COUNTS[3] + BACK_COUNTS[4];
 
-export function screenElements(provider: DisplayProvider | undefined, current: Current | null, history: History | null, details: boolean, label: string, now: number, demo = false, cardIndex = 0, browsing = false, total = 1, showName = false, refreshing = false, page = "", debug = false, stale = false): DisplayElements["elements"] {
+export function screenElements(provider: DisplayProvider | undefined, current: Current | null, details: boolean, label: string, now: number, demo = false, cardIndex = 0, browsing = false, total = 1, showName = false, refreshing = false, page = "", debug = false, stale = false): DisplayElements["elements"] {
   const hasIssues = label === ISSUES;
   // No saved status yet (CHECKING) or providers disabled (OFF).
   const pending = label !== ALL_UP && !hasIssues;
@@ -291,32 +225,32 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
       back.push(rect(146, 8, 6, 6, WHITE));
     }
   } else if (provider) {
-    const row = historyRow(history, now);
     const service = !pending && current ? current.affected[cardIndex] : undefined;
     const card = service ? incidentCard(service, now) : null;
     const cards = card ? current!.affected.length : 0;
-    // Several cards add the scrollbar at the left edge; the card layout stays the same.
-    const position: CardPosition | undefined = cards > 1 ? { index: cardIndex, count: cards, browsing } : undefined;
-    const counted = hasIssues && provider.unit;
-    const header = counted ? countText : label === CHECKING ? "CHECKING..." : label;
-    const lines = card ? [card.name, card.duration] : header.length > 11 ? header.split(" ") : [header];
-    const centered = !!(card || counted || label === CHECKING);
-    // Tiny-font advances: digits/suffix s = 4, space = 3, "! " = 5.
-    const countX = counted ? 24 - Math.floor((5 + countText.indexOf(" ") * 4 +
-      (lines.length === 1 ? 3 + (unitWidths as Record<string, number>)[provider.id] + (count === 1 ? 0 : 4) : 0)) / 2) : 0;
-    const backY = card ? 51 : 37;
+    const counted = hasIssues && !!provider.unit;
     const panel = rect(48, 0, 24, 16, "#182129FF");
     panel.z_index = 0;
-    front.push(chart(row, 24, lines.length > 1 ? 12 : 10, 1, position),
-      text(counted ? "!" : demo ? "DEMO" : "", counted ? countX : 49, counted ? 1 : 0, counted ? color + "FF" : WHITE),
-      panel);
+    front.push(text(demo ? "DEMO" : "", 49, 0), panel);
     if (!demo) front.push(showName ? providerName(provider, 1, 48, 5) : image(provider.id, 52, 0));
-    for (let r = 0; r < lines.length; r++) {
-      const lineEl = text(lines[r], counted && !r ? countX + 5 : centered ? 24 : 14, r * 6 + (card ? 0 : counted ? 1 : 2));
-      if (centered && !(counted && !r)) lineEl.align = "top_mid";
-      front.push(lineEl);
+    if (card) {
+      // Two `small` lines centred left of the panel: the affected service, then how long it has lasted.
+      const name = text(fitSmall(card.name, DETAIL_ROOM), DETAIL_CENTER, 0, WHITE, "small");
+      const duration = text(card.duration, DETAIL_CENTER, 8, WHITE, "small");
+      name.align = duration.align = "top_mid";
+      front.push(name, duration, image("dot-" + color.slice(1), 69, showName ? 11 : 6));
+      // Several cards add the scrollbar at the left edge; the text keeps its place.
+      if (cards > 1) front.push(scrollbar({ index: cardIndex, count: cards, browsing }));
+    } else if (label === CHECKING) {
+      const checkingText = text("CHECKING...", DETAIL_CENTER, 3, WHITE, "small");
+      checkingText.align = "top_mid";
+      front.push(checkingText);
+    } else {
+      // A status icon and one `small` line, centred together: ALL UP, ISSUES, or a count such as "1234 IPs".
+      const value = counted ? issueDescription(provider, current!) : label;
+      const x = DETAIL_CENTER - Math.round((ICON_SIZE + ICON_GAP + smallWidth(value)) / 2);
+      front.push(statusIcon(counted ? ISSUES : label, iconColor, x, 4, 1), text(value, x + ICON_SIZE + ICON_GAP, 3, WHITE, "small"));
     }
-    if (!counted && label !== CHECKING) front.push(card ? image("dot-" + color.slice(1), 69, showName ? 11 : 6) : statusIcon(label, iconColor, 4, 1, 1));
 
     const checkedText = hhmm ? `CHECKED ${hhmm} UTC` : "";
     const backStatus = counted ? countText
@@ -327,26 +261,26 @@ export function screenElements(provider: DisplayProvider | undefined, current: C
       : label === CHECKING ? "LOADING..."
       : stale ? `${oldText} - HOLD OK`
       : checkedText;
-    back.push(chart(row, 53, backY, 2),
-      demo ? text("DEMO", 8, 7, WHITE, "small") : oldBadge(stale && !marker));
+    const iconY = card ? 46 : 32;
+    back.push(demo ? text("DEMO", 8, 7, WHITE, "small") : oldBadge(stale && !marker));
     if (!demo) back.push(providerName(provider, 2, 8, 7));
-    back.push(image(provider.id, 113, backY - 5),
+    back.push(image(provider.id, 113, iconY),
       text(card ? card.name : backStatus, card ? 14 : 8, card ? 22 : 19, WHITE, "bold"),
       text(card ? card.duration : backNote, card ? 14 : 8, card ? 35 : 53, secondary, card ? "normal" : "small"),
       text(card ? (refreshing ? "REFRESHING..." : browsing ? "BROWSING - OK EXIT" : stale ? `${oldText} - HOLD OK` : checkedText) : "", 8, card ? 66 : 65, secondary, "small"),
-      statusIcon(label, "#FFFFFF", 133, backY - 4, 2));
+      statusIcon(label, "#FFFFFF", 133, iconY + 1, 2));
     if (browsing && card) {
       back.push(rect(9, 23, 2, 10, WHITE));
     } else if (marker) {
       back.push(rect(146, 8, 6, 6, WHITE));
     }
-    // Old data dims the whole front history; the dark panel keeps its colour.
+    // Old data dims the whole front detail; the dark panel keeps its colour.
     if (stale) for (let i = 0; i < front.length; i++) front[i] = dimmed(front[i]);
     if (marker) front.push(rect(69, 2, 3, 3, BLUE));
   }
-  const result: DisplayElements["elements"] = new Array(18);
+  const result: DisplayElements["elements"] = new Array(SLOT_COUNT);
   fillSlots(result, 0, front, "front", FRONT_COUNTS);
-  fillSlots(result, 9, back, "back", BACK_COUNTS);
+  fillSlots(result, FRONT_SLOTS, back, "back", BACK_COUNTS);
   return result;
 }
 

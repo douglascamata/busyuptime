@@ -87,7 +87,7 @@ The JavaScript runtime, the bar's HTTP server, and the rest of the firmware shar
 ## Display, input, and settings
 
 - Send display elements directly from `src/main.ts`. Fonts are rendered by firmware. Never import the runtime client, layout engine, or font tables into runtime code.
-- Keep the fixed 18-slot model in `src/screens.ts` (see [display layout](docs/ux.md#display-layout)): every slot keeps its id, display, and element type. Use transparent or empty elements for unused slots, send only changed elements, and never clear the display during navigation.
+- Keep the fixed slot model (`SLOT_COUNT` in `src/screens.ts`; see [display layout](docs/ux.md#display-layout)): every slot keeps its id, display, and element type. Use transparent or empty elements for unused slots, send only changed elements, and never clear the display during navigation.
 - Keep `priority` at 50 unless the app deliberately needs to take the screen. Colours are `#RRGGBBAA`.
 - **Use `short` as the default button action, not `press`.** `press` fires on key down and is followed by `short`, so treating it as a tap can double-fire. Use `long` and `repeat` for holds, and `press`/`release` only when the edges matter.
 - Never add a JavaScript animation timer; use native `.anim` files.

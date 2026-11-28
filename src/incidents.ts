@@ -1,4 +1,4 @@
-import { dailyDots, utcDay, type History, type Summary, type Level } from "./status.ts";
+import type { Summary } from "./status.ts";
 import { checkSize, IncompleteResponse, retry, streamBytes, byteText, conditionalFetch } from "./transport.ts";
 export type Incident = Summary["incidents"][number] & { id: string };
 
@@ -435,40 +435,25 @@ export function readSummary(url: string, now: number, stopped: () => boolean, et
   }, 3);
 }
 
-export function readIncidents(url: string, now: number, stopped: () => boolean, active = true, cached?: History | null, liveEtag?: string, attempts = active ? 3 : 2): Promise<{ incidents: Incident[]; history: History; unchanged?: boolean; etag?: string }> {
+/** Stream a Statuspage-style incidents list and keep only unresolved incidents. */
+export function readIncidents(url: string, now: number, stopped: () => boolean, etag?: string, attempts = 3): Promise<{ incidents: Incident[]; unchanged?: boolean; etag?: string }> {
   return retry(async () => {
     if (stopped()) throw new Error("Stopped");
-    const sameDay = cached?.firstDay === utcDay(now) - 38;
-    const etag = !active ? (sameDay ? cached?.etag : undefined) : (sameDay ? liveEtag : undefined);
     const result = await conditionalFetch(url, etag);
-    if (result.unchanged) return { incidents: [], history: cached!, unchanged: true, etag: result.etag };
+    if (result.unchanged) return { incidents: [], unchanged: true, etag: result.etag };
     const { response } = result;
     const incidents: Incident[] = [];
-    const history: History = { firstDay: utcDay(now) - 38, days: dailyDots(null, now) };
-    let oldest = Infinity;
     let retained = 0;
     const parser = new IncidentStream(item => {
       const start = Date.parse(item.started_at ?? item.created_at ?? "");
       const resolved = item.status === "resolved" || item.status === "postmortem";
       const end = resolved ? Date.parse(item.resolved_at ?? "") : now;
       if (!Number.isFinite(start) || !Number.isFinite(end)) throw new Error("Invalid incident date");
-      const first = utcDay(start);
-      const last = utcDay(end);
-      oldest = Math.min(oldest, first);
-      const level = item.impact === "major" || item.impact === "critical" ? 2 : 1;
-      for (let i = Math.max(0, first - history.firstDay); i < history.days.length && history.firstDay + i <= last; i++) {
-        history.days[i] = Math.max(history.days[i], level) as Level;
-      }
-      if (!resolved && active) retained = retainActive(incidents, item, retained);
-    }, active);
+      if (!resolved) retained = retainActive(incidents, item, retained);
+    }, true);
     await streamBytes(response, parser.push, stopped);
     parser.finish();
-    for (let i = 0; i < history.days.length; i++) {
-      if (history.days[i] === -1 && history.firstDay + i > oldest) history.days[i] = 0;
-    }
-    const nextEtag = response.headers.get("etag") ?? undefined;
     // Publish the validator only after the complete document has passed parsing.
-    if (!active) history.etag = nextEtag;
-    return { incidents, history, etag: nextEtag };
+    return { incidents, etag: response.headers.get("etag") ?? undefined };
   }, attempts);
 }

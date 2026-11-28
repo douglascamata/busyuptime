@@ -9,34 +9,29 @@ It watches **GitHub, OpenAI, Anthropic, Jira, AWS, Azure and Google Cloud (GCP)*
 - **CHECKING** appears while Uptime fetches the first update.
 - If the bar can't reach a status page, it keeps showing the last status it knows and tries again later. Once that status is older than 15 minutes (or three check intervals, if yours are longer), the front screen dims and the back screen marks it **OLD** with the time of the last check.
 
-## Incident history
+## Details
 
-Press **Start / Pause** to switch to history. Each service gets a strip of up to 39 days, newest on the right:
+Press **Start / Pause** to see one service at a time, with its logo on the right. A healthy service shows a check and **ALL UP**.
 
-- **Green**: no incidents that day.
-- **Amber**: an incident.
-- **Red**: a major incident.
-- **Blank**: no data for that day.
+During an active incident, cards show each affected part of the service and how long the incident has lasted, changing every four seconds. A bar on the left edge shows which card you are on when there are several. Futbol shows its blocked-IP count instead.
 
-History comes from each service's own incident reports, so it is there from the first launch, and Uptime keeps it on your bar between launches. Futbol is the exception: it only records the checks Uptime makes while it is open, so earlier days and days you didn't open the app stay blank. The strip shows days with reported incidents, not a measured uptime percentage.
-
-During an active incident, cards show each affected part of the service and how long the incident has lasted, changing every four seconds. Futbol shows its blocked-IP count instead.
+Uptime shows what is happening right now. It doesn't keep a history of past incidents.
 
 ## Controls
 
-- **Start / Pause**: switch between the summary and history.
-- **Wheel**: on the summary, step through services with problems. In history, choose a service, or flip through its incident cards.
-- **OK**: on the summary, check the live status of every service now. In history, start or stop browsing incident cards.
-- **Hold OK** in history: check only the selected service, including its history.
+- **Start / Pause**: switch between the summary and the details.
+- **Wheel**: on the summary, step through services with problems. In the details, choose a service, or flip through its incident cards.
+- **OK**: on the summary, check the live status of every service now. In the details, start or stop browsing incident cards.
+- **Hold OK** in the details: check only the selected service.
 - **Back**: stop browsing cards, then return to the summary, then quit.
 
 ## Settings
 
 Open **Setup** in Uptime's launcher on your bar:
 
-- **Provider display**: show each service on the history screen as a logo (default) or as its name.
-- **Global refresh**: live status every 5 minutes and history every hour, unless you change them.
-- **Providers**: turn any service off, or give it its own refresh intervals. OpenAI, Futbol and GCP have a live interval only.
+- **Provider display**: show each service in the details as a logo (default) or as its name.
+- **Refresh**: how often to check each service, every 5 minutes unless you change it.
+- **Providers**: turn any service off, or give it its own refresh interval.
 - **Providers → AWS → Ignore Middle East**: skip incidents in the Bahrain and UAE regions (on by default).
 - **Debug mode**: show a small square on both screens while a check is running (off by default).
 

@@ -38,17 +38,11 @@ def main():
     folder = ROOT / 'src/animations'
     folder.mkdir(exist_ok=True)
     flags = {}
-    unit_widths = {}
     for provider in providers:
         flags[provider['id']] = 0
         # Front indicators sit above and below the full-width name viewport.
         for side, width, height, font_file, size in [(1, 24, 6, 'busy_tiny', 6), (2, 132, 9, 'busy_regular_5px', 16)]:
             font = ImageFont.truetype(str(ROOT / f'assets/sources/{font_file}.ttf'), size)
-            if side == 1 and provider.get('unit'):
-                # Count layout uses these fixed advances; no font tables enter the app.
-                assert all(font.getlength(c) == 4 for c in '0123456789s')
-                assert font.getlength('! ') == 5 and font.getlength(' ') == 3
-                unit_widths[provider['id']] = round(font.getlength(provider['unit']))
             text_width = font.getbbox(provider['name'])[2]
             source = Image.new('RGBA', (max(width, text_width), height))
             ImageDraw.Draw(source).text((0, 0), provider['name'], font=font, fill='#D6DEE4')
@@ -67,7 +61,6 @@ def main():
                 flags[provider['id']] |= side
     (folder / 'blank.anim').write_bytes(animation([Image.new('RGBA', (1, 1))]))
     (ROOT / 'src/name_motion.json').write_text(json.dumps(flags) + '\n')
-    (ROOT / 'src/unit_widths.json').write_text(json.dumps(unit_widths) + '\n')
 
 
 if __name__ == '__main__':

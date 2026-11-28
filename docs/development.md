@@ -26,7 +26,7 @@ To stop the app:
 `npm test` builds the device package before running the host tests.
 `npm run build` builds it without running tests. Do not edit `dist/`; it is generated.
 The build ends with a plain `busy-cli build`, the command the BUSY Apps Catalog runs. Each module becomes its own file in `scripts/`, and `scripts/main.js` imports them. Do not add `--bundle`: the catalog publishes the unbundled build, so test that one.
-The catalog installs with `npm ci --ignore-scripts` and runs only `busy-cli build`, so it never runs our generators. Commit `src/appmeta/settings.json`, `src/name_motion.json` and `src/unit_widths.json` whenever they change.
+The catalog installs with `npm ci --ignore-scripts` and runs only `busy-cli build`, so it never runs our generators. Commit `src/appmeta/settings.json` and `src/name_motion.json` whenever they change.
 `npm test` loads the packaged modules with Node's `vm` module loader (`tests/package.ts`), so it runs Node with `--experimental-vm-modules`.
 Only `src/` is scanned for app code and resources.
 The entry point must remain `main.ts` or `main.js`.
@@ -53,12 +53,17 @@ Before opening a catalog pull request, raise `version` in `src/appmeta/manifest.
 
 ## Generated settings and names
 
-The build generates `src/appmeta/settings.json` using `script/build_settings.ts`. Every provider automatically gets an enabled toggle. The provider's fetch adapters determine which interval overrides appear. Additive settings keep the existing settings version so firmware fills new defaults without resetting the display choice.
+The build generates `src/appmeta/settings.json` using `script/build_settings.ts`. Every provider automatically gets an Enabled toggle and a Refresh override. The settings version stays 1, so firmware keeps existing choices and fills new defaults.
+
+Keep leaf labels short: Provider display and Refresh at the top level, and Enabled and Refresh under each provider.
 
 Provider name assets are generated during the build by `script/build_names.py`, using the official firmware 1.3.1 fonts in `assets/sources/`. Font tables and frames stay outside the JavaScript heap. Each `.anim` includes the required `default` section. `src/name_motion.json` records which labels need looping; it is generated, not edited by hand.
 
-Native settings use nested groups. Keep leaf labels short: Live and History under
-Global refresh; Enabled, Live, and optional History under each provider.
+## Font metrics
+
+`assets/sources/` keeps copies of the firmware fonts. `SMALL_ADVANCES` in `src/screens.ts` lists the `small` font's advances for printable ASCII, measured from `busy_regular_5px.ttf` at size 16 (the size the firmware converts it at). Re-measure it if the firmware font changes:
+
+    uv run --with pillow python3 -c "from PIL import ImageFont; f = ImageFont.truetype('assets/sources/busy_regular_5px.ttf', 16); print(''.join(str(int(f.getlength(chr(c)))) for c in range(32, 127)))"
 See [settings behavior](ux.md#settings) for defaults, choices, and restart behavior.
 
 ## Artwork
@@ -81,13 +86,13 @@ After building and installing, stop Uptime and load today's real GitHub incident
     python3 script/demo.py --load
     npm run app:run
 
-The script saves full source records under `.agents/screenshots/demo-source-YYYY-MM-DD.json`. It writes only the fields used by the app to a small, one-use replay in device storage. It preserves saved history. Run it only while Uptime is stopped.
+The script saves full source records under `.agents/screenshots/demo-source-YYYY-MM-DD.json`. It writes only the fields used by the app to a small, one-use replay in device storage. It leaves the saved GitHub status (`github-status-v1`) unchanged. Run it only while Uptime is stopped.
 
-The app opens history with **DEMO** in place of GitHub. Resolved incidents show their recorded duration; unresolved incidents show their age at capture. Replay ages stay fixed. The demo temporarily includes its replay provider even if disabled in Setup. It uses the same incident parser as live mode, does not poll or save history, and consumes its launch flag immediately. Restarting Uptime returns to live mode. Card browsing, the wheel, and navigation work normally during replay.
+The app opens the detail screen with **DEMO** in place of the page. Resolved incidents show their recorded duration; unresolved incidents show their age at capture. Replay ages stay fixed. The demo temporarily includes its replay provider even if disabled in Setup. It uses the same incident parser as live mode, does not poll or save status, and consumes its launch flag immediately. Restarting Uptime returns to live mode. Card browsing, the wheel, and navigation work normally during replay.
 
-## Daily-view design demo
+## Detail-screen design demo
 
-Run `python3 script/demo_daily.py --load` to install and launch option 3 as a separate **Uptime design demo** app. It copies the enabled providers and saved history from regular Uptime. The healthy state and blue refresh indicator are simulated. It makes no remote status requests and does not write production settings or history.
+Run `python3 script/demo_daily.py --load` to install and launch the healthy detail screen as a separate **Uptime design demo** app. It copies the enabled providers and the newest check time from regular Uptime. The healthy state and blue refresh indicator are simulated. It makes no remote status requests and does not write production settings or status.
 
 - Providers advance every four seconds. The blue 3×3 indicator is visible for the first two seconds.
 - Turn the wheel to select a provider immediately.
@@ -95,7 +100,7 @@ Run `python3 script/demo_daily.py --load` to install and launch option 3 as a se
 - Hold OK to replay the blue indicator on the current provider.
 - Back exits the demo. Open regular Uptime to return to live monitoring.
 
-The demo uses the production daily layout, without a panel underline. Explicit drawing layers keep the panel behind its contents. It keeps the same 18 display slots. The rear display labels the preview as DEMO and lists its controls. The isolated build is saved under `.agents/diagnostics/daily-demo/`; the normal application package stays unchanged.
+The demo uses the production detail layout and the same display slots. The rear display labels the preview as DEMO and lists its controls. The isolated build is saved under `.agents/diagnostics/daily-demo/`; the normal application package stays unchanged.
 
 ## Verification
 

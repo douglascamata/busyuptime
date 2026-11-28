@@ -1,16 +1,16 @@
 import { screenElements } from "../src/screens.ts";
-import type { History } from "../src/status.ts";
 
 const APP = "io.github.douglascamata.uptime.design-demo";
 export interface DemoSeed {
+  /** Newest saved check time; the simulated healthy status uses it. */
   at: number;
-  providers: { id: string; name: string; history: History }[];
+  providers: { id: string; name: string }[];
 }
 
-/** Healthy layout preview. Saved history is real; live health and refresh are simulated. */
+/** Healthy detail layout preview. Providers are real; health and refresh are simulated. */
 export function demoFrame(seed: DemoSeed, selected: number, refreshing: boolean, auto: boolean) {
   const provider = seed.providers[selected];
-  const frame = screenElements(provider, { level: 0, incidents: 0, checkedAt: seed.at, affected: [] }, provider.history, true, "ALL UP", seed.at, false, 0, false, 1, false, refreshing, "", true);
+  const frame = screenElements(provider, { level: 0, incidents: 0, checkedAt: seed.at, affected: [] }, true, "ALL UP", seed.at, false, 0, false, 1, false, refreshing, "", true);
   const get = (id: string) => frame.find(element => element.id === id)!;
   Object.assign(get("back-text-0"), { text: "DEMO: " + provider.name, x: 8, y: 7, font: "small" });
   Object.assign(get("back-animation-0"), { path: "animations/blank.anim", loop: false });

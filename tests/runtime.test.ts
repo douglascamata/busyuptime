@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {runApp, scripts} from './package.ts';
+import {SLOT_COUNT} from '../src/screens.ts';
 
 test('compiled app handles navigation, failure, backoff, and quit without blanking the display', async () => {
   assert.ok(scripts.has('main.js'), 'The package must start from scripts/main.js');
@@ -48,9 +49,8 @@ test('compiled app handles navigation, failure, backoff, and quit without blanki
       if (url.endsWith('.txt')) return new Response('',{headers:{'content-length':'0'}});
       if (url.endsWith('/summary.json')) return new Response('{"status":{"indicator":"none"},"incidents":[]}');
       if (url.endsWith('/status.json')) return new Response('{"status":{"indicator":"none"}}');
-      if (url.endsWith('/public/currentevents') || url.endsWith('/public/events') || url.includes('cloud.google.com')) return new Response('[]');
+      if (url.endsWith('/public/currentevents') || url.includes('cloud.google.com')) return new Response('[]');
       if (url.endsWith('/status/feed/')) return new Response('<rss><channel></channel></rss>');
-      if (url.endsWith('/statushistoryapi/')) return new Response('<input type="hidden" class="wa-historyResult-count" value="0" />');
       return new Response(feed);
     },
   };
@@ -61,7 +61,7 @@ test('compiled app handles navigation, failure, backoff, and quit without blanki
   runApp(context);
   await settle();
   assert.ok([...elements.values()].some(e=>e.text==='ALL UP'));
-  for(let i=0;i<100;i++) {listener({key:'start',action:'short'});await settle();assert.equal(elements.size,18);}
+  for(let i=0;i<100;i++) {listener({key:'start',action:'short'});await settle();assert.equal(elements.size,SLOT_COUNT);}
   assert.equal(blanked,false);
   assert.ok([...elements.values()].some(e=>e.text==='ALL UP'));
   offline=true;
@@ -81,9 +81,9 @@ test('compiled app handles navigation, failure, backoff, and quit without blanki
 
 test('demo cards support auto advance, wheel focus, both exit buttons, and clean restart', async () => {
   const source = JSON.parse(readFileSync(new URL('./fixtures/github-2026-11-04.json', import.meta.url), 'utf8'));
-  const savedHistory = JSON.stringify({firstDay: Math.floor(Date.now()/86_400_000), days:[0]});
+  const savedStatus = JSON.stringify({current:{level:0,incidents:0,affected:[],checkedAt:Date.now()}});
   const storage = new Map([
-    ['history-v1', savedHistory],
+    ['github-status-v1', savedStatus],
     ['demo-v1', JSON.stringify({provider:'github',at:Date.parse(source.captured_at),summary:{status:{indicator:'none'},incidents:source.incidents}})],
   ]);
   let timerId = 0;
@@ -112,9 +112,8 @@ test('demo cards support auto advance, wheel focus, both exit buttons, and clean
       if (url.endsWith('.txt')) return new Response('',{headers:{'content-length':'0'}});
       if(url.endsWith('/summary.json'))return new Response('{"status":{"indicator":"none"},"incidents":[]}');
       if(url.endsWith('/status.json'))return new Response('{"status":{"indicator":"none"}}');
-      if(url.endsWith('/public/currentevents') || url.endsWith('/public/events') || url.includes('cloud.google.com')) return new Response('[]');
+      if(url.endsWith('/public/currentevents') || url.includes('cloud.google.com')) return new Response('[]');
       if(url.endsWith('/status/feed/')) return new Response('<rss><channel></channel></rss>');
-      if(url.endsWith('/statushistoryapi/')) return new Response('<input type="hidden" class="wa-historyResult-count" value="0" />');
       return new Response('{"incidents":[]}');
     },
   };
@@ -137,11 +136,11 @@ test('demo cards support auto advance, wheel focus, both exit buttons, and clean
   runApp(context);
   await settle();
   assert.equal(storage.has('demo-v1'),false);
-  assert.equal(storage.get('history-v1'),savedHistory);
+  assert.equal(storage.get('github-status-v1'),savedStatus);
   await input('ok',undefined,'long');
   assert.equal(liveRequests,0,'Holding OK must not fetch during demo replay');
   assert.equal(frames.length,2); // Settings-loading frame, then the replay.
-  assert.equal(frames[0].elements.length,18);
+  assert.equal(frames[0].elements.length,SLOT_COUNT);
   assert.ok(frames[1].elements.some(e=>e.text==='DEMO'));
   assert.equal(name(),'Actions');
   await input('encoder',1);
@@ -150,14 +149,15 @@ test('demo cards support auto advance, wheel focus, both exit buttons, and clean
   assert.equal(name(),'Webhooks');
   await input('ok');
   assert.equal(hasAutoTimer(),false,'Browsing must pause automatic changes');
-  const bar=()=>elements.get('front-xpmbitmap-0')?.data.split('\n').slice(11).map((row:string)=>row[0]).join('');
+  // The scrollbar column, after the five XPM header lines.
+  const bar=()=>elements.get('front-xpmbitmap-0')?.data.split('\n').slice(5).join('');
   assert.ok(bar().includes('g'),'Browsing shows the scrollbar track');
   await input('encoder',1);assert.equal(name(),'Actions');
   await input('encoder',1);assert.equal(name(),'Pages');
   await input('encoder',-1);assert.equal(name(),'Actions');
   await input('back');
-  assert.equal(elements.size,18,'Back must restore every widget cleared by firmware');
-  assert.equal(name(),'Actions','First Back must leave browsing without leaving history');
+  assert.equal(elements.size,SLOT_COUNT,'Back must restore every widget cleared by firmware');
+  assert.equal(name(),'Actions','First Back must leave browsing without leaving detail');
   assert.ok(bar().includes('w')&&!bar().includes('g'),'Leaving browsing hides the track and keeps the thumb');
   assert.ok(hasAutoTimer());
   await input('encoder',1);assert.equal(name(),'Actions');
@@ -170,7 +170,7 @@ test('demo cards support auto advance, wheel focus, both exit buttons, and clean
   await input('start');
   assert.ok(frames.at(-1)!.elements.some(e=>e.text==='UPTIME DEMO'));
   assert.equal(hasAutoTimer(),false,'No card timer on summary');
-  assert.equal(storage.get('history-v1'),savedHistory);
+  assert.equal(storage.get('github-status-v1'),savedStatus,'Demo replay must not save its status');
   await input('back');await fire(0);
   assert.equal(timers.size,0,'No card or freshness timer may outlive quit');
   runApp(context);

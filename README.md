@@ -1,7 +1,7 @@
 # Uptime
 
 A native BUSY Bar app that monitors **GitHub, OpenAI, Anthropic, Hay ahora futbol, Jira, AWS, Azure, and GCP**.
-It shows live status and daily incident history. It runs on the bar itself.
+It shows live status and active incidents. It runs on the bar itself.
 Your Mac is needed only to build and install it.
 
 Requires firmware **1.3.1+**, HTTP API **27.12.0+**, and Wi-Fi for live data.
@@ -27,11 +27,11 @@ To stop the app from your Mac, run `npm run app:stop`.
 
 | Control | Action |
 | --- | --- |
-| Top Start / Pause button | Switch between summary and history |
-| Wheel | Summary: move between providers with confirmed issues. History: select a provider, or change incident cards while browsing. |
-| Wheel click / OK | In history: enter or leave card browsing. In summary: refresh live status. |
-| Hold OK in history | Refresh only the selected provider’s live data and independent history. |
-| Back in history | Leave card browsing first; press again to return to summary. |
+| Top Start / Pause button | Switch between summary and detail |
+| Wheel | Summary: move between providers with confirmed issues. Detail: select a provider, or change incident cards while browsing. |
+| Wheel click / OK | In detail: enter or leave card browsing. In summary: refresh live status. |
+| Hold OK in detail | Refresh only the selected provider’s live status. |
+| Back in detail | Leave card browsing first; press again to return to summary. |
 | Back in summary | Quit |
 | Hold Back | Firmware force-quit |
 
@@ -45,26 +45,23 @@ A provider with issues shows its logo and name, what is wrong below (such as **3
 When that status is older than 15 minutes (or 3 live intervals, if longer), the front screen dims to 50% (everything except the page) and the rear shows `OLD hh:mm UTC`.
 **OFF** means all providers are disabled.
 
-History shows up to 39 UTC days, oldest on the left.
-Green means no reported incident, amber means an incident, and red means a major incident.
-Unknown days have no visible column. The chart shows reported incident days, not measured uptime percentages.
+Detail shows one provider: its logo (or name) on the right and, on the left, a check and **ALL UP**, or an alert and **ISSUES**.
+Uptime shows live status only; it keeps no incident history.
 
 During an active incident, cards show affected services and elapsed time.
 Cards advance every four seconds. Click OK to browse them with the wheel.
 Hold OK to refresh that provider. With Debug mode on, a blue square marks a queued or running refresh.
 
 Futbol shows reported blocked-IP counts across operators. It does not test your own connection.
-Its history records checks made by Uptime, so it has no data from before those checks.
 
 ## Settings
 
 Open **Setup** in Uptime's launcher:
 
 - **Provider display**: Logo (default) or Name. Long names bounce; fitting names stay still.
-- **Providers → provider → Enabled**: turn a provider on or off. Saved history stays on the bar.
-- **Global refresh → Live / History**: defaults are 5 minutes and 1 hour.
-- **Providers → provider → Live / History**: override an interval or choose Inherit.
-  OpenAI, Futbol, and GCP have only a Live control.
+- **Refresh**: how often to check each provider; 5 minutes by default.
+- **Providers → provider → Enabled**: turn a provider on or off. Its saved status stays on the bar.
+- **Providers → provider → Refresh**: override the interval or choose Inherit.
 - **Providers → AWS → Ignore Middle East**: on by default; ignores Bahrain and UAE regional incidents.
 - **Debug mode**: off by default; shows the blue refresh marker (and its rear mirror) during checks.
 
