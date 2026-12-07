@@ -2,7 +2,7 @@
   "name": "busyuptime",
   "private": true,
   "version": "0.1.0",
-  "description": "Developer service status and incident history",
+  "description": "Live status and active incidents for developer and cloud services",
   "author": "Douglas",
   "type": "module",
   "scripts": {

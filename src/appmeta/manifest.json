@@ -4,7 +4,7 @@
   "name": "Uptime",
   "version": "0.1.0",
   "api_version": "27.12.0",
-  "description": "Developer service status and incident history",
+  "description": "Live status and active incidents for developer and cloud services",
   "author": "Douglas",
   "heap_size_kib": 128
 }
