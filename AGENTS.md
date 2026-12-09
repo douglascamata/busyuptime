@@ -101,7 +101,7 @@ The JavaScript runtime, the bar's HTTP server, and the rest of the firmware shar
 
 ## Artwork and tools
 
-- Use `mise` for Node and `uv` with Pillow for Python (`mise exec -- uv run --with pillow npm test`). See [development](docs/development.md).
+- Use `mise` (`mise.toml` configures Node, Python, and `uv`) with Pillow for Python dependencies (`mise exec -- uv run --with pillow npm test`). See [development](docs/development.md).
 - `src/images/<id>.png` are the canonical provider logos, and `src/appmeta/icon_front_8x8.png` is hand-edited. Never regenerate or overwrite logos, suggestions, custom drawings, or the 8×8 icon. Run `script/build_uptime.py` only when a change to the Uptime logo is intended.
 - Keep custom drawings and alternatives in the ignored `design-ui/output/`, and never package them into the app.
 

@@ -1,0 +1,4 @@
+[tools]
+node = "24.16.0"
+python = "3.15"
+uv = "latest"

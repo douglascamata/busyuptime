@@ -5,7 +5,7 @@ See [architecture](architecture.md), [UX](ux.md), and [providers](providers.md) 
 
 ## Build and install
 
-Use Node 24 or 25, Python 3, and Pillow. `.nvmrc` specifies Node 24. On macOS with `mise` and `uv`:
+Use Node 24 or 25, Python 3.15, and Pillow. `mise.toml` configures Node `24.16.0`, Python `3.15`, and `uv` (`mise trust && mise install`). With `mise` and `uv`:
 
     mise exec -- npm ci
     mise exec -- npm run typecheck
