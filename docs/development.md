@@ -48,8 +48,8 @@ Other formats are packaged under `resources/` and cannot be displayed by the bar
 The BUSY Apps Catalog builds the commit named in its `manifest.yml` and reads these files from it:
 
 - `LICENSE`: MIT.
-- `DESCRIPTION.md`: the app page text, written for BUSY Bar owners. Its manifest field is `description: "@DESCRIPTION.md"`. It allows only level 1–2 headings, bold, italic, lists and links, up to 4,000 characters. Keep it in step with the README when behaviour changes.
-- `screenshots/`: front screenshots (PNG, 72×16) and optional back screenshots (PNG, 160×80), captured from the bar or the official emulator with `script/capture.py --catalog`. The first front screenshot is the card cover.
+- `DESCRIPTION.md`: the app page text, written for BUSY Bar owners. Its manifest field is `description: "@DESCRIPTION.md"`. It allows only level 1–2 headings, bold, italic, lists and links, up to 4,000 characters. Keep user-visible behaviour in step with `README.md`, without putting GitHub-specific markup or links in `DESCRIPTION.md` or catalog-specific details in `README.md`.
+- `screenshots/`: front screenshots (PNG, 72×16) and optional back screenshots (PNG, 160×80), captured from the bar or the official emulator with `script/capture.py --catalog`. The first front screenshot is the card cover. Nearest-neighbor upscaled copies for `README.md` (6× front, 2× back) live in `docs/images/`; refresh them whenever `screenshots/` changes.
 
 Before opening a catalog pull request, raise `version` in `src/appmeta/manifest.json` for every update. See the [catalog's contribution guide](https://github.com/busy-app/busy-apps-catalog/blob/main/CONTRIBUTING.md).
 

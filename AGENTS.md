@@ -10,7 +10,7 @@ This file covers how to behave. **What the app does** is documented in `docs/`. 
 - [Development](docs/development.md): toolchain, builds, packaging, settings and name generation, artwork, and demos.
 - [Verification](docs/verification.md): tests, device checks, and recorded measurements.
 
-[README.md](./README.md) is the user guide.
+[README.md](./README.md) is the GitHub user guide, [DESCRIPTION.md](./DESCRIPTION.md) is the BUSY Apps Catalog description, and [CONTRIBUTING_GUIDE.md](./CONTRIBUTING_GUIDE.md) is the developer onboarding guide.
 
 ## Design guidelines
 
@@ -117,7 +117,7 @@ The JavaScript runtime, the bar's HTTP server, and the rest of the firmware shar
 - Put resources under `src/images`, `src/animations`, and `src/sounds` in formats the bar reads (`.png`/`.image`, `.anim`, `.snd`).
 - Prefer readable code over a smaller script below 95% of the firmware's 250 KiB script limit (243,200 bytes). At or above that threshold, review size reductions before trading away readability.
 - Build with plain `busy-cli build`, as the BUSY Apps Catalog does. Never add `--bundle`; see [development](docs/development.md#catalog-submission).
-- Keep this file, `README.md`, `DESCRIPTION.md` (the catalog page, for BUSY Bar owners), and the relevant guides in `docs/` accurate when conventions or behaviour change. Put behaviour in `docs/`, and only agent instructions here.
+- Keep this file, `README.md` (GitHub user guide), `DESCRIPTION.md` (BUSY Apps Catalog description, for BUSY Bar owners), `CONTRIBUTING_GUIDE.md`, and the relevant guides in `docs/` accurate when conventions or behaviour change. Keep `README.md` and `DESCRIPTION.md` in sync on user-visible behaviour without putting GitHub-specific markup/links in `DESCRIPTION.md` or catalog-specific rules in `README.md`. Put behaviour in `docs/`, and only agent instructions here.
 
 ## Before finishing
 
